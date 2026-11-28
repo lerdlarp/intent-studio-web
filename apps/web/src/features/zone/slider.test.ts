@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL_PRESETS, levelWord, sliderRange, sliderScale } from './ZoneCard';
+import { LEVEL_PRESETS, levelWord, sliderRange, sliderScale } from './levels';
 
 // The open zone's target slider: one caption scale for every kind, and a span that keeps the presets apart.
 describe('target slider', () => {

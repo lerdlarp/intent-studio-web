@@ -1,5 +1,7 @@
 // The editable plan (PLAN §1 UI, Phase 3): an HTML canvas in plan feet (+Y north up), pan / zoom / fit, paint tools
-// per StudioTool, select and drag fixtures (dropping pins them), status glyphs, heatmap overlay.
+// per StudioTool, select and drag fixtures (dropping pins them), status glyphs, heatmap overlay. v2: the selected zone
+// opens its card under its label (ZoneCard); a drawn area opens the new-zone card (NewZoneCard) before it is added;
+// a "Proposal" tag shows while open suggestions are on the plan.
 import {
   useCallback,
   useEffect,
@@ -19,8 +21,11 @@ import { roomPlanHeat } from './heat';
 import { freshCalc } from '../../state/store';
 import { TOOL_HINT, clickTarget, dragRect, hitFixture, hitIntent, toolForKey, toolLabel, toolMode } from './hit';
 import { fitView, panBy, toPlan, toScreen, wheelFactor, zoomAt, type View } from './view';
+import { ZoneCard } from '../zone/ZoneCard';
+import { NewZoneCard, type NewZone } from '../zone/NewZoneCard';
+import { headline, withHeadline } from '../zone/targetMath';
+import type { Rect } from '../zone/position';
 import { RoomHeatLegend } from './RoomHeatLegend';
-import { ZoneActions } from './ZoneActions';
 import { setPlanPrintRenderer } from '../export/png';
 import './plan.css';
 
@@ -43,6 +48,23 @@ type Gesture =
       moved: boolean;
     }
   | { type: 'press'; id: number; kind: IntentKind; sx: number; sy: number; down: P2; rect: boolean };
+
+/** A drawn area waiting in the new-zone card: the region in plan feet and the drawing tool's kind. */
+interface PendingZone {
+  kind: IntentKind;
+  region: P2[];
+}
+
+/** Screen bounds of plan points (canvas CSS px). */
+function screenBounds(view: View, pts: readonly P2[]): Rect {
+  const s = pts.map((p) => toScreen(view, p));
+  return {
+    x0: Math.min(...s.map((q) => q.x)),
+    y0: Math.min(...s.map((q) => q.y)),
+    x1: Math.max(...s.map((q) => q.x)),
+    y1: Math.max(...s.map((q) => q.y)),
+  };
+}
 
 const isTextField = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -93,7 +115,9 @@ export function PlanCanvas() {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View | null>(null);
   const [draft, setDraft] = useState<Draft>(null);
-  const [showLabels] = useState(false);
+  // v2: every zone is named on the plan with its estimate (there is no zone list beside it)
+  const [showLabels] = useState(true);
+  const [pending, setPending] = useState<PendingZone | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);
   const [dragging, setDragging] = useState<{
     intentId: string;
@@ -248,15 +272,59 @@ export function PlanCanvas() {
     } else setAnnounce(k === 'WallWash' ? 'Click on a wall to wash it.' : 'Nothing to paint there.');
   }, []);
 
+  // a drawn area waits in the new-zone card (name, kind, target) before it becomes a zone; the draft stays drawn
+  const openPending = useCallback((k: IntentKind, region: P2[]) => {
+    setPending({ kind: k, region });
+    studio.getState().select(null);
+  }, []);
+
+  const cancelPending = useCallback(() => {
+    setPending(null);
+    setDraft(null);
+    canvasRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const addZone = useCallback(
+    (z: NewZone) => {
+      if (!pending) return;
+      const st = studio.getState();
+      const id = st.paintIntent(z.kind, { region: pending.region });
+      setPending(null);
+      setDraft(null);
+      if (!id) {
+        setAnnounce('Nothing to paint there.');
+        return;
+      }
+      if (z.name !== '') st.setLabel(id, z.name);
+      const painted = studio.getState().design?.intents.find((x) => x.id === id);
+      if (painted && z.target !== null && z.target !== headline(painted.target, painted.kind))
+        st.setTarget(id, withHeadline(painted.target, painted.kind, z.target));
+      setAnnounce(`Added ${studio.getState().design?.intents.find((x) => x.id === id)?.label ?? 'a zone'}.`);
+      st.setTool('Select');
+      st.select(id);
+      canvasRef.current?.focus({ preventScroll: true });
+    },
+    [pending],
+  );
+
   const closePolygon = useCallback(() => {
-    if (!draft || draft.kind !== 'polygon' || !kind) return;
-    if (draft.points.length >= 3) paint(kind, { region: draft.points });
-    else setDraft(null);
-  }, [draft, kind, paint]);
+    if (!draft || draft.kind !== 'polygon' || !kind || pending) return;
+    if (draft.points.length >= 3) {
+      setDraft({ ...draft, cursor: draft.points[0]! });
+      openPending(kind, draft.points);
+    } else setDraft(null);
+  }, [draft, kind, pending, openPending]);
+
+  // a tool change from anywhere (the plan tools, a shortcut) drops a drawing in progress and a waiting new zone
+  useEffect(() => {
+    setPending(null);
+    setDraft(null);
+  }, [tool]);
 
   const setToolAndReset = useCallback((t: StudioTool) => {
     studio.getState().setTool(t);
     setDraft(null);
+    setPending(null);
     setHover(null);
   }, []);
 
@@ -270,7 +338,8 @@ export function PlanCanvas() {
         return;
       }
       if (e.key === 'Escape') {
-        if (gesture.current?.type === 'fixture') {
+        if (pending) cancelPending();
+        else if (gesture.current?.type === 'fixture') {
           gesture.current = null;
           setDragging(null);
         } else if (draft) setDraft(null);
@@ -279,7 +348,7 @@ export function PlanCanvas() {
         else if (e.target === canvasRef.current && studio.getState().selectedIntentId) studio.getState().select(null);
         return;
       }
-      if (e.key === 'Enter' && draft?.kind === 'polygon') {
+      if (e.key === 'Enter' && draft?.kind === 'polygon' && !pending) {
         e.preventDefault();
         closePolygon();
         return;
@@ -300,7 +369,7 @@ export function PlanCanvas() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [draft, closePolygon, setToolAndReset]);
+  }, [draft, pending, closePolygon, cancelPending, setToolAndReset]);
 
   // ---- wheel zoom (non-passive so the page does not scroll) ---------------------------------------------------------
   useEffect(() => {
@@ -327,6 +396,12 @@ export function PlanCanvas() {
     const s = local(e);
     const p = toPlan(view, s);
     e.currentTarget.focus({ preventScroll: true });
+    // a press on the plan drops a drawn area still waiting in the new-zone card
+    const dropped = pending !== null;
+    if (dropped) {
+      setPending(null);
+      setDraft(null);
+    }
     if (e.button === 1 || (e.button === 0 && space.current)) {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -354,6 +429,11 @@ export function PlanCanvas() {
         return;
       }
       gesture.current = { type: 'pan', id: e.pointerId, sx: s.x, sy: s.y, view0: view, moved: false, click: true };
+      return;
+    }
+    if (dropped) {
+      // that press only closes the card: a drag from it pans, a click adds no polygon point
+      gesture.current = { type: 'pan', id: e.pointerId, sx: s.x, sy: s.y, view0: view, moved: false, click: false };
       return;
     }
     gesture.current = { type: 'press', id: e.pointerId, kind, sx: s.x, sy: s.y, down: p, rect: false };
@@ -391,14 +471,16 @@ export function PlanCanvas() {
         return;
       }
       const canRect =
-        mode === 'area' ? !(draft?.kind === 'polygon' && draft.points.length > 0) : g.kind === 'FeaturePendant';
+        mode === 'area'
+          ? !(draft?.kind === 'polygon' && draft.points.length > 0 && !pending)
+          : g.kind === 'FeaturePendant';
       if ((far || g.rect) && canRect) {
         g.rect = true;
         setDraft({ kind: 'rect', color: intentInkColor(g.kind), a: g.down, b: p });
         return;
       }
     }
-    if (draft?.kind === 'polygon') setDraft({ ...draft, cursor: p });
+    if (draft?.kind === 'polygon' && !pending) setDraft({ ...draft, cursor: p });
     if (mode === 'select' && !g) studio.getState().setHover(hitIntent(design, p, CLICK_TOL_PX / view.scale, false));
     if (kind && (mode === 'wall' || mode === 'point')) {
       const t = clickTarget(room, kind, p, CLICK_TOL_PX / view.scale);
@@ -438,7 +520,7 @@ export function PlanCanvas() {
     }
     if (g.rect) {
       const region = dragRect(g.down, p);
-      if (region) paint(g.kind, { region });
+      if (region) openPending(g.kind, region);
       else setDraft(null);
       return;
     }
@@ -448,7 +530,8 @@ export function PlanCanvas() {
       if (first && pts.length >= 3) {
         const fs = toScreen(view, first);
         if (Math.hypot(fs.x - s.x, fs.y - s.y) <= CLOSE_PX) {
-          paint(g.kind, { region: pts });
+          setDraft({ kind: 'polygon', color: intentInkColor(g.kind), points: pts, cursor: first });
+          openPending(g.kind, pts);
           return;
         }
       }
@@ -473,7 +556,9 @@ export function PlanCanvas() {
       if (selectedFixtureId) {
         if (studio.getState().removeFixture(selectedIntentId, selectedFixtureId))
           setAnnounce('Fixture removed. Undo to restore it.');
-      } else studio.getState().removeIntent(selectedIntentId);
+      } else if (design?.intents.find((i) => i.id === selectedIntentId)?.isSuggestion)
+        studio.getState().dismiss(selectedIntentId);
+      else studio.getState().removeIntent(selectedIntentId);
       return;
     }
     const step = 40;
@@ -496,6 +581,8 @@ export function PlanCanvas() {
   const accepted = design.intents.filter((i) => !i.isSuggestion);
   const fixtures = accepted.reduce((n, i) => n + i.fixtures.length, 0);
   const cursorStyle = panning ? 'grabbing' : dragging ? 'move' : mode === 'select' ? 'default' : 'crosshair';
+  const proposal = design.intents.some((i) => i.isSuggestion);
+  const focusPlan = () => canvasRef.current?.focus({ preventScroll: true });
 
   return (
     <figure className="plan-canvas">
@@ -510,7 +597,7 @@ export function PlanCanvas() {
             tabIndex={0}
             role="img"
             aria-label={`Plan of ${room.label || 'the room'}: ${accepted.length} zone${accepted.length === 1 ? '' : 's'}, ${fixtures} fixtures. Tool: ${toolLabel(tool)}.`}
-            aria-describedby="plan-hint plan-summary"
+            aria-describedby="plan-hint"
             data-testid="plan-canvas"
             data-scale={view?.scale}
             data-ox={view?.ox}
@@ -525,8 +612,27 @@ export function PlanCanvas() {
             onKeyDown={onKeyDownCanvas}
             onContextMenu={(e) => e.preventDefault()}
           />
-          {selectedIntentId && !kind && !draft && !dragging && !panning && (
-            <ZoneActions label={selLabel} width={size.w} height={size.h} />
+          {selectedIntentId && !kind && !draft && !pending && !dragging && !panning && (
+            <ZoneCard label={selLabel} width={size.w} height={size.h} onClose={focusPlan} />
+          )}
+          {pending && view && (
+            <NewZoneCard
+              key={pending.region.map((q) => `${q.x},${q.y}`).join(';')}
+              room={room}
+              rect={screenBounds(view, pending.region)}
+              width={size.w}
+              height={size.h}
+              units={units}
+              fallbackKind={pending.kind}
+              onAdd={addZone}
+              onCancel={cancelPending}
+            />
+          )}
+          {heat && <RoomHeatLegend scale={heat.room.scale} full={heat.room.full} units={units} />}
+          {proposal && (
+            <span className="plan-proposal-tag" data-testid="proposal-tag">
+              <Icon name="spark" /> Proposal
+            </span>
           )}
           <div className="plan-status muted small">
             <span data-testid="plan-dims">
@@ -538,21 +644,10 @@ export function PlanCanvas() {
           </div>
         </div>
       </div>
-      {kind && (
-        <div className="draw-hint" role="status" data-testid="draw-hint">
-          {mode === 'area'
-            ? `Drag to draw ${toolLabel(tool).toLowerCase()}, or click points for a polygon`
-            : mode === 'wall'
-              ? 'Click a wall to wash it'
-              : 'Click an object or a point'}{' '}
-          · Esc to cancel
-        </div>
-      )}
       <button type="button" className="plan-fit" onClick={fit} title="Fit the room in view">
         <Icon name="fit" />
         <span className="sr-only">Fit</span>
       </button>
-      {heat && <RoomHeatLegend scale={heat.room.scale} full={heat.room.full} units={units} />}
     </figure>
   );
 }

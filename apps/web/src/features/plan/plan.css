@@ -265,3 +265,41 @@
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* v2: the heat legend as one line under the floating plan tools (top right) */
+.plan-heat-line {
+  position: absolute;
+  top: 56px;
+  right: 12px;
+  z-index: 3;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px var(--shadow-soft);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.plan-heat-line .ramp {
+  width: 96px;
+  height: 8px;
+  border-radius: 4px;
+}
+
+/* v2: open suggestions on the plan are a proposal; a tag in the bottom-right corner says so */
+.plan-proposal-tag {
+  position: absolute;
+  right: 10px;
+  bottom: 28px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--info-bg);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
