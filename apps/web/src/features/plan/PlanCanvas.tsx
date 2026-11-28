@@ -24,6 +24,7 @@ import { fitView, panBy, toPlan, toScreen, wheelFactor, zoomAt, type View } from
 import { ZoneCard } from '../zone/ZoneCard';
 import { NewZoneCard, type NewZone } from '../zone/NewZoneCard';
 import { headline, withHeadline } from '../zone/targetMath';
+import { paintedIntent } from '../../state/paint';
 import type { Rect } from '../zone/position';
 import { RoomHeatLegend } from './RoomHeatLegend';
 import { setPlanPrintRenderer } from '../export/png';
@@ -288,17 +289,21 @@ export function PlanCanvas() {
     (z: NewZone) => {
       if (!pending) return;
       const st = studio.getState();
-      const id = st.paintIntent(z.kind, { region: pending.region });
+      const room = st.design?.room;
+      // Preview the painted zone (pure) to turn the card's headline value into a target range, so the label, the
+      // target and the zone itself land as one undo step.
+      const preview = room ? paintedIntent(room, z.kind, { region: pending.region }) : null;
+      const target =
+        preview && z.target !== null && z.target !== headline(preview.target, preview.kind)
+          ? withHeadline(preview.target, preview.kind, z.target)
+          : undefined;
+      const id = st.paintIntent(z.kind, { region: pending.region }, { label: z.name || undefined, target });
       setPending(null);
       setDraft(null);
       if (!id) {
         setAnnounce('Nothing to paint there.');
         return;
       }
-      if (z.name !== '') st.setLabel(id, z.name);
-      const painted = studio.getState().design?.intents.find((x) => x.id === id);
-      if (painted && z.target !== null && z.target !== headline(painted.target, painted.kind))
-        st.setTarget(id, withHeadline(painted.target, painted.kind, z.target));
       setAnnounce(`Added ${studio.getState().design?.intents.find((x) => x.id === id)?.label ?? 'a zone'}.`);
       st.setTool('Select');
       st.select(id);

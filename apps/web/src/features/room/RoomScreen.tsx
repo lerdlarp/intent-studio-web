@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { studio, useStudio } from '../../state/instance';
 import { BottomBar } from '../bar/BottomBar';
 import { PlanCanvas } from '../plan/PlanCanvas';
+import { PlanSummary } from '../plan/PlanText';
 import { PlanTools } from '../plan/PlanTools';
 import { Room3D } from '../room3d/Room3D';
 import { Library } from '../library/Library';
@@ -54,6 +55,10 @@ export function RoomScreen() {
           )}
         </section>
         <PlanTools />
+        {/* The plan as text, for keyboard and screen-reader users; visually hidden. */}
+        <div className="sr-only-focusable">
+          <PlanSummary />
+        </div>
         <Toast />
       </div>
       <BottomBar onLibrary={openLibrary} />

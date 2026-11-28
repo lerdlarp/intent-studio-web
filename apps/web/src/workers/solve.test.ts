@@ -103,8 +103,9 @@ describe('solver across the worker boundary', () => {
 });
 
 function fakeApi(room: StudioRoom): { api: StudioApi; puts: LightingIntent[][] } {
+  // v2 opens a never-saved room empty, so this design starts saved with the seeded suggestions the tests accept.
   let revision = 0;
-  let saved: DesignView = { roomId: 'r', revision: 0, intents: [], removedExisting: [], updatedAt: null };
+  let saved: DesignView = { roomId: 'r', revision: 0, intents: seed(room), removedExisting: [], updatedAt: null };
   const puts: LightingIntent[][] = [];
   const view = {
     id: 'r',

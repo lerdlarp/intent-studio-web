@@ -942,3 +942,28 @@ button.icon-button:hover:not(:disabled) {
     max-height: 60vh;
   }
 }
+
+/* v2: the plan as text stays out of sight until keyboard focus reaches it, then shows as a small panel. */
+.room-stage-v2 .sr-only-focusable:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.room-stage-v2 .sr-only-focusable:focus-within {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 6;
+  max-width: min(420px, 60%);
+  max-height: 60%;
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px var(--shadow-soft);
+}

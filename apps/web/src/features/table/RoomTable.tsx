@@ -136,7 +136,7 @@ export function RoomTable({ onLibrary }: { onLibrary: () => void }) {
         <tfoot>
           <tr>
             <td colSpan={4} className="room-table-note muted">
-              Room lumen method at each zone&apos;s own height. Every value is an estimate.
+              Each zone is estimated at its own height. Every value is an estimate.
             </td>
             <td>
               <strong>{totals.qty}</strong>
