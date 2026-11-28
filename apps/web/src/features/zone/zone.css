@@ -296,6 +296,17 @@
 .zone-card-row:has(.zone-card-lum) {
   align-items: flex-start;
 }
+/* the luminaire row's one-click type switch: count, type select, package in use */
+.zone-card-type {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.zone-card-type select {
+  max-width: 200px;
+  font: inherit;
+}
 .zone-card-head .muted {
   flex: none;
   white-space: nowrap;

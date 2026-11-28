@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardBesideRect, cardUnderLabel } from './position';
+import { cardBesideRect, cardNearZone, cardUnderLabel } from './position';
 
 // The zone card hangs under its zone's label; the new-zone card sits beside the drawn rectangle. Both stay on the plan.
 describe('zone card position', () => {
@@ -63,5 +63,42 @@ describe('new zone card position', () => {
 
   it('keeps the card on the canvas vertically', () => {
     expect(cardBesideRect({ x0: 100, y0: 550, x1: 200, y1: 590 }, card, 1000, 600).top).toBe(432);
+  });
+});
+
+describe('zone card beside its zone', () => {
+  const card = { w: 200, h: 120 };
+  const label = { x: 300, y: 200, w: 100, h: 18 };
+  const zone = { x0: 220, y0: 150, x1: 380, y1: 320 };
+
+  it('sits beside the zone instead of over it, on the free side nearest the label', () => {
+    const pos = cardNearZone(label, zone, [], card, 1000, 600);
+    expect(pos).toEqual({ left: 200, top: 22, placement: 'above' });
+    expect(pos.top + card.h).toBeLessThanOrEqual(zone.y0);
+    // with no room above, it goes to the side
+    const low = { ...zone, y0: 60 };
+    const side = cardNearZone({ ...label, y: 100 }, low, [], card, 1000, 600);
+    expect(side.left >= low.x1 || side.left + card.w <= low.x0).toBe(true);
+  });
+
+  it('takes another side when luminaires sit on the first', () => {
+    const lights = [
+      { rect: { x0: 0, y0: 0, x1: 1000, y1: 148 }, weight: 3 },
+      { rect: { x0: 0, y0: 322, x1: 1000, y1: 600 }, weight: 3 },
+      { rect: { x0: 390, y0: 100, x1: 700, y1: 400 }, weight: 3 },
+    ];
+    const pos = cardNearZone(label, zone, lights, card, 1000, 600);
+    expect(pos.placement).toBe('left');
+    expect(pos.left + card.w).toBeLessThanOrEqual(zone.x0);
+  });
+
+  it('never covers the label, and falls back to under the label with no zone', () => {
+    // a zone filling the canvas: every spot covers it, none may cover the label
+    const pos = cardNearZone(label, { x0: 0, y0: 0, x1: 1000, y1: 600 }, [], card, 1000, 600);
+    const r = { x0: pos.left, y0: pos.top, x1: pos.left + card.w, y1: pos.top + card.h };
+    const clear =
+      r.x1 <= label.x - label.w / 2 || r.x0 >= label.x + label.w / 2 || r.y1 <= label.y - 9 || r.y0 >= label.y + 9;
+    expect(clear).toBe(true);
+    expect(cardNearZone(label, null, [], card, 1000, 600)).toEqual(cardUnderLabel(label, card, 1000, 600));
   });
 });

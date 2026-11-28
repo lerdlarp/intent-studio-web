@@ -226,3 +226,21 @@ Update after every task: tick it, add one line of evidence (tests, counts, scree
     none of its own and says so in its trace; it places again once they no longer do. Demo rooms: the lobby entry path
     drops from 22.7 to 13.0 fc (max 10) and the lobby balances inside its ranges; one data-hall aisle drops its
     fixture. Test: core/test/solver-neighbour.test.ts.
+- [x] Follow-up (LJ, three more asks):
+  - Wall-zone heat in 3D: the heat patch of a wall zone was lifted into the wall (the quad normal pointed outward), so
+    the wall face hid it. `IntentHeat.normal` (the face the light falls on) and `heatLift` (room3d/describe.ts) lift it
+    toward the room, for the quick estimate and the full calculation alike. The plan strip already had the data.
+    Test: room3d/pick.test.ts ("3D heat on wall zones").
+  - Labels and the zone card: plan labels step off luminaires (`placeLabels` obstacles: a nudge or a small sideways
+    shift, and only sit on one when nothing near is free; the selected label too). The zone card sits beside its zone
+    (right, left, below, above, or under or above the label) where it covers the least of the zone, the luminaires and
+    the other zones, never its own label (`cardNearZone`, zone/position.ts). Tests: plan.test.ts, position.test.ts.
+  - Luminaire choice by type: the table's luminaire menu and a new select on the zone card list generic types only
+    (those that suit the zone, its default first and marked suggested), never one row per lumen package; the demo
+    catalogue's packaged products count as their type, real and uploaded products keep their rows (library first).
+    Picking a type calls `setProductType`: an agent-picked choice of that family, so the solver still steps its
+    packages to land on the target; the zone's default type goes back to automatic; a hand-tuned zone goes back to the
+    solver, keeping moved fixtures. Tests: rows.test.ts, cards.test.ts, store.test.ts. e2e v2-flow checks the select
+    is there (not run here).
+- Evidence: typecheck and lint clean; unit tests core 973, scene 123, server 68, web 289, e2e unit 1; check:forbidden
+  ok; vite build ok.

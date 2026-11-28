@@ -5,9 +5,12 @@
 // labelled an estimate.
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
+  formatGrouped,
   intentInkColor,
   intentInkName,
+  isPackaged,
   productInProject,
+  productKey,
   productOf,
   type LightingIntent,
   type StudioRoom,
@@ -15,10 +18,11 @@ import {
 import { studio, useStudio } from '../../state/instance';
 import { illuminanceUnit } from '../../state/display';
 import { productCatalog, type Units } from '../../state/store';
+import { pickerOptions } from '../table/rows';
 import { productOptions } from '../inspector/productOptions';
 import { zoneFixes } from './fixes';
-import type { PlacedLabel } from '../plan/draw';
-import { cardUnderLabel, type CardPos } from './position';
+import type { PlacedLabel, SelectedLabel } from '../plan/draw';
+import { cardNearZone, type CardPos } from './position';
 import { headline, levelText, miss, parseLevel, startLevel, stepSize, stepValue, withHeadline } from './targetMath';
 import './zone.css';
 
@@ -41,8 +45,11 @@ export function ZoneCard({
   height,
   onClose,
 }: {
-  /** Where the zone's label was drawn (canvas CSS px); null docks the card at the bottom of the plan. */
-  label: PlacedLabel | null;
+  /**
+   * Where the zone's label was drawn (canvas CSS px), with the zone's extent and what to keep clear of when the plan
+   * gives them; null docks the card at the bottom of the plan.
+   */
+  label: PlacedLabel | SelectedLabel | null;
   width: number;
   height: number;
   /** Called after the card closes or the zone goes, so the plan can take focus back. */
@@ -61,16 +68,32 @@ export function ZoneCard({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !label) return;
-    const next = cardUnderLabel(label, { w: el.offsetWidth, h: el.offsetHeight }, width, height);
+    const near = 'zone' in label ? label : null;
+    const next = cardNearZone(
+      label,
+      near?.zone ?? null,
+      near?.avoid ?? [],
+      { w: el.offsetWidth, h: el.offsetHeight },
+      width,
+      height,
+    );
     setPos((p) => (p && p.left === next.left && p.top === next.top && p.placement === next.placement ? p : next));
   });
 
   const catalog = useMemo(() => productCatalog({ project, projectProducts }), [project, projectProducts]);
   const room = design?.room;
+  const options = useMemo(
+    () => (room && intent && !intent.isSuggestion ? productOptions(room, intent, catalog) : null),
+    [room, intent, catalog],
+  );
   const fixes = useMemo(() => {
-    if (!room || !intent || intent.isSuggestion || !estimate) return [];
-    return zoneFixes(intent, estimate, productOptions(room, intent, catalog), productOf(room, intent));
-  }, [room, intent, estimate, catalog]);
+    if (!room || !intent || !options || !estimate) return [];
+    return zoneFixes(intent, estimate, options, productOf(room, intent));
+  }, [room, intent, estimate, options]);
+  const types = useMemo(() => {
+    if (!design || !intent || !options) return [];
+    return pickerOptions(design, intent, options, new Set(projectProducts.map(productKey)));
+  }, [design, intent, options, projectProducts]);
 
   if (!design || !room || !intent) return null;
   const { accept, dismiss, removeIntent, select, setBehavior, setProduct } = studio.getState();
@@ -148,7 +171,13 @@ export function ZoneCard({
         {!keepDim && (
           <div className="zone-card-row">
             <dt>Luminaire</dt>
-            <dd className="zone-card-lum">{luminaireLine(room, intent)}</dd>
+            <dd className="zone-card-lum">
+              {suggestion || types.length === 0 ? (
+                luminaireLine(room, intent)
+              ) : (
+                <LuminaireType intentId={intent.id} room={room} intent={intent} options={types} />
+              )}
+            </dd>
           </div>
         )}
       </dl>
@@ -186,6 +215,50 @@ export function ZoneCard({
         )
       )}
     </div>
+  );
+}
+
+/** "8 × [6″ downlight ▾] 1,500 lm": the count, a one-click switch between the zone's types, and the package in use. */
+function LuminaireType({
+  intentId,
+  room,
+  intent,
+  options,
+}: {
+  intentId: string;
+  room: StudioRoom;
+  intent: LightingIntent;
+  options: ReturnType<typeof pickerOptions>;
+}) {
+  const p = productOf(room, intent);
+  const n = intent.fixtures.length;
+  const current = options.find((o) => o.current);
+  const isType = p.isGeneric || isPackaged(p);
+  return (
+    <span className="zone-card-type">
+      {n > 0 && <span>{n} ×</span>}
+      <select
+        aria-label="Luminaire type"
+        data-testid="zone-luminaire-type"
+        value={current?.id ?? ''}
+        onChange={(e) => {
+          const o = options.find((x) => x.id === e.target.value);
+          if (!o || o.current) return;
+          const s = studio.getState();
+          if (o.family) s.setProductType(intentId, o.family);
+          else s.setProduct(intentId, o.product);
+        }}
+      >
+        {!current && <option value="">{p.label}</option>}
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+            {o.suggested ? ' (suggested)' : ''}
+          </option>
+        ))}
+      </select>
+      {isType && p.lumens > 0 && <span className="muted">{formatGrouped(p.lumens)} lm</span>}
+    </span>
   );
 }
 

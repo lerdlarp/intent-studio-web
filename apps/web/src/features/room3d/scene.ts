@@ -42,6 +42,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { P2, RoomDesign } from '@intent-studio/core';
 import {
   describeDesign,
+  heatLift,
   planToThree,
   type FlatDesc,
   type PatchDesc,
@@ -403,10 +404,9 @@ export class DollhouseView {
     const u = planToThree(r.uEnd.x, r.uEnd.y, r.uEnd.z);
     const v = planToThree(r.vEnd.x, r.vEnd.y, r.vEnd.z);
     const far: V3 = [u[0] + v[0] - o[0], u[1] + v[1] - o[1], u[2] + v[2] - o[2]];
-    // lift off the surface toward the room (up for floors, down for ceilings, along the wall normal for walls)
-    const e = new Vector3(u[0] - o[0], u[1] - o[1], u[2] - o[2])
-      .cross(new Vector3(v[0] - o[0], v[1] - o[1], v[2] - o[2]))
-      .normalize();
+    // lift off the surface toward the room (up for floors, down for ceilings, along the wall normal for walls): the
+    // side the light falls on, else a wall's heat sits inside the wall, hidden behind its face
+    const e = new Vector3(...heatLift(o, u, v, h.normal));
     const pts = [o, u, v, far].map((p) => [p[0] + e.x * lift, p[1] + e.y * lift, p[2] + e.z * lift]);
     const geo = new BufferGeometry();
     geo.setAttribute('position', new Float32BufferAttribute(pts.flat(), 3));

@@ -1,6 +1,7 @@
-// Where the zone cards sit on the plan, in canvas CSS px (top-left of the card). The zone card hangs under the zone's
-// label and flips above it near the bottom edge; the new-zone card sits beside the drawn rectangle (right, else left,
-// else above or below). Both stay inside the canvas. Pure.
+// Where the zone cards sit on the plan, in canvas CSS px (top-left of the card). The zone card sits beside its zone
+// where it covers the least of the zone, the luminaires and the other zones (cardNearZone), falling back to under the
+// label (cardUnderLabel); the new-zone card sits beside the drawn rectangle (right, else left, else above or below).
+// All stay inside the canvas. Pure.
 
 const GAP = 8;
 const EDGE = 8;
@@ -59,4 +60,64 @@ export function cardBesideRect(rect: Rect, card: Size, width: number, height: nu
   const left = clamp(x0, EDGE, width - card.w - EDGE);
   if (y0 - GAP - card.h >= EDGE) return { left, top: y0 - GAP - card.h, placement: 'above' };
   return { left, top: clamp(y1 + GAP, EDGE, height - card.h - EDGE), placement: 'below' };
+}
+
+const overlapArea = (a: Rect, b: Rect): number =>
+  Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+
+/**
+ * The zone card beside its zone: of the spots right of, left of, below and above the zone, and under and above the
+ * label, the one that covers the least of the zone, of `avoid` (each overlap times its weight) and never the label
+ * itself; ties go to the spot nearest the label. With no zone extent it is cardUnderLabel.
+ */
+export function cardNearZone(
+  label: CentreBox,
+  zone: Rect | null,
+  avoid: readonly { rect: Rect; weight: number }[],
+  card: Size,
+  width: number,
+  height: number,
+): CardPos {
+  const under = cardUnderLabel(label, card, width, height);
+  if (!zone) return under;
+  const x0 = Math.min(zone.x0, zone.x1);
+  const x1 = Math.max(zone.x0, zone.x1);
+  const y0 = Math.min(zone.y0, zone.y1);
+  const y1 = Math.max(zone.y0, zone.y1);
+  const cx = clamp(label.x - card.w / 2, EDGE, width - card.w - EDGE);
+  const cy = clamp(label.y - card.h / 2, EDGE, height - card.h - EDGE);
+  const onCanvasX = (l: number) => clamp(l, EDGE, width - card.w - EDGE);
+  const onCanvasY = (t: number) => clamp(t, EDGE, height - card.h - EDGE);
+  const spots: CardPos[] = [
+    { left: onCanvasX(x1 + GAP), top: cy, placement: 'right' },
+    { left: onCanvasX(x0 - GAP - card.w), top: cy, placement: 'left' },
+    { left: cx, top: onCanvasY(y1 + GAP), placement: 'below' },
+    { left: cx, top: onCanvasY(y0 - GAP - card.h), placement: 'above' },
+    under,
+    {
+      left: under.left,
+      top: onCanvasY(label.y - label.h / 2 - GAP - card.h),
+      placement: 'above',
+    },
+  ];
+  const own = { x0, y0, x1, y1 };
+  const lab = {
+    x0: label.x - label.w / 2,
+    y0: label.y - label.h / 2,
+    x1: label.x + label.w / 2,
+    y1: label.y + label.h / 2,
+  };
+  let best: { pos: CardPos; cost: number; dist: number } | null = null;
+  for (const pos of spots) {
+    const r = { x0: pos.left, y0: pos.top, x1: pos.left + card.w, y1: pos.top + card.h };
+    const cost =
+      overlapArea(r, own) +
+      avoid.reduce((t, a) => t + a.weight * overlapArea(r, a.rect), 0) +
+      1e6 * overlapArea(r, lab);
+    const dist = Math.hypot(pos.left + card.w / 2 - label.x, pos.top + card.h / 2 - label.y);
+    if (!best || cost < best.cost - 1e-6 || (Math.abs(cost - best.cost) <= 1e-6 && dist < best.dist)) {
+      best = { pos, cost, dist };
+    }
+  }
+  return best!.pos;
 }

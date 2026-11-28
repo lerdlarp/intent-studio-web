@@ -87,6 +87,10 @@ import {
   type StudioTool,
   type TargetRange,
   type Workplane,
+  byFamily as nominalOfFamily,
+  family as familyOfProduct,
+  genericFor,
+  type FamilyId,
 } from '@intent-studio/core';
 import { ApiError, type AiSource, type ProjectView, type RoomSummary, type StudioApi } from '../api/client';
 import { History, snapshotOf, type Snapshot } from './history';
@@ -220,6 +224,8 @@ export const DEMO_PROJECT_NAME = 'Demo rooms';
  * agentPicked stays true, so releasing the intent (which clears this choice) gives the package back to the solver.
  */
 export const HAND_TUNED_PACKAGE_REASON = 'Kept from the layout you hand-tuned';
+/** The reason on a type the designer switched to (agentPicked, so the solver still steps its lumen packages). */
+export const TYPE_CHOSEN_REASON = 'The type you chose; sized to the target';
 export const ESTIMATE_DELAY_MS = 120;
 export const SAVE_DELAY_MS = 800;
 export const SAVE_FAILED_PREFIX = 'Could not save this room:';
@@ -372,6 +378,12 @@ export interface StudioActions {
   setLabel(intentId: string, label: string): void;
   /** Choose a product for the intent (null = let the ranker / generic family decide). */
   setProduct(intentId: string, product: StudioProduct | null): void;
+  /**
+   * Switch the zone to a generic luminaire type: the solver picks that type's lumen package to land on the target (the
+   * zone's default type goes back to automatic). Like a new target, it hands a hand-tuned zone back to the solver,
+   * keeping the fixtures the designer moved.
+   */
+  setProductType(intentId: string, family: FamilyId): void;
   /** Free text → new intents (server interpret, offline interpreter fallback). Resolves with the new intent ids. */
   describe(text: string): Promise<string[]>;
   /**
@@ -1472,6 +1484,21 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
           i.product = product
             ? { product: structuredClone(product), agentPicked: false, reason: '', alternatives: [] }
             : null;
+        });
+      },
+
+      setProductType: (intentId, family) => {
+        const room = get().design?.room;
+        if (!room) return;
+        change(`${intentId}:product`, (d) => {
+          const i = d.intents.find((x) => x.id === intentId);
+          const nominal = nominalOfFamily(family);
+          if (!i || !nominal || i.kind === 'KeepDim') return false;
+          releaseForTarget(i);
+          i.product =
+            familyOfProduct(genericFor(i.kind, room)) === family
+              ? null
+              : { product: structuredClone(nominal), agentPicked: true, reason: TYPE_CHOSEN_REASON, alternatives: [] };
         });
       },
 

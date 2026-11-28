@@ -37,13 +37,22 @@ describe('zone cards render', () => {
     studio.setState({ screen: 'room', design, revision: 3, estimateRevision: 3, estimates, selectedIntentId: zone.id }),
   );
 
-  it('zone card: name, target stepper, labelled estimate, one-line luminaire, nothing else', () => {
+  it('zone card: name, target stepper, labelled estimate, one-line luminaire with a type switch, nothing else', () => {
     const html = strip(renderToString(createElement(ZoneCard, { label, width: 1000, height: 600 })));
     for (const id of ['zone-card', 'zone-target-input', 'zone-target-minus', 'zone-target-plus', 'zone-estimate'])
       expect(html).toContain(`data-testid="${id}"`);
     expect(html).toContain(zone.label);
     expect(html).toContain('Estimate');
-    expect(html).toMatch(/\d+ × [^<]+/);
+    expect(html).toMatch(/\d+ ×</);
+    // the switch lists types only, never one entry per lumen package
+    expect(html).toContain('data-testid="zone-luminaire-type"');
+    const options = [...html.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)];
+    expect(options.length).toBeGreaterThan(1);
+    for (const [, value, text] of options) {
+      expect(value).toMatch(/^type:/);
+      expect(text).not.toMatch(/\d lm/);
+    }
+    expect(html).toMatch(/<option value="type:[^"]+" selected="">[^<]+\(suggested\)/);
     expect(html).not.toMatch(/type="range"|More settings|Snap|Delete/);
   });
 

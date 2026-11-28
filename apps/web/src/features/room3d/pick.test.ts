@@ -113,3 +113,36 @@ describe('3D picking', () => {
     expect(paintedIntent(room, 'WallWash', { wallSpan: { ...span, top: 3.2 } })).toBeNull();
   });
 });
+
+describe('3D heat on wall zones', () => {
+  it('lifts toward the room, from the estimate and from the full calculation', async () => {
+    const { DEMO_INTENTS, applyRoomIntent, calculate, demoRoom, seed, solveAll } = await import('@intent-studio/core');
+    const { designHeat, calcDesignHeat } = await import('./heat');
+    const { heatLift, planToThree } = await import('./describe');
+    const room = demoRoom('Office');
+    const { intents } = applyRoomIntent(room, seed(room), DEMO_INTENTS.Office);
+    const d: RoomDesign = { ...design(room), intents: intents.map((i) => ({ ...i, isSuggestion: false })) };
+    solveAll(d, { prioritizeTaskZones: true, avoidWallWashOverlap: true, neighbourLight: true });
+    const walls = d.intents.filter((i) => zoneShape(d, i)?.kind === 'Vertical');
+    expect(walls.length).toBeGreaterThan(0);
+    for (const heat of [designHeat(d), calcDesignHeat(calculate(d))]) {
+      for (const w of walls) {
+        const h = heat.get(w.id)!;
+        expect(h).toBeDefined();
+        const r = h.raster;
+        const at = (p: { x: number; y: number; z: number }) => planToThree(p.x, p.y, p.z);
+        const e = heatLift(at(r.origin), at(r.uEnd), at(r.vEnd), h.normal);
+        const shape = zoneShape(d, w)!;
+        if (shape.kind !== 'Vertical') continue;
+        const inward = planToThree(shape.inward.x, shape.inward.y, 0);
+        expect(e[0] * inward[0] + e[2] * inward[2]).toBeGreaterThan(0.99);
+      }
+      // floors still lift up
+      const amb = heat.get(d.intents.find((i) => i.kind === 'Ambient')!.id)!;
+      const at = (p: { x: number; y: number; z: number }) => planToThree(p.x, p.y, p.z);
+      expect(heatLift(at(amb.raster.origin), at(amb.raster.uEnd), at(amb.raster.vEnd), amb.normal)[1]).toBeGreaterThan(
+        0.99,
+      );
+    }
+  });
+});

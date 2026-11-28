@@ -2,9 +2,12 @@
 // its target, estimate, fixture type and power. Also the luminaire picker's options for one zone. Pure; display
 // formatting and unit conversion happen in RoomTable.tsx. Every illuminance value is an estimate (fc).
 import {
+  FAMILY_IDS,
   byFamily,
   family as familyOf,
+  familyFit,
   genericFor,
+  isPackaged,
   productKey,
   productOf,
   zoneShape,
@@ -15,6 +18,7 @@ import {
   type StudioProduct,
   type TargetRange,
   type TargetStatus,
+  type FamilyId,
 } from '@intent-studio/core';
 import { estimateStatus } from '../inspector/estimateStatus';
 import type { ProductOptions } from '../inspector/productOptions';
@@ -123,19 +127,28 @@ export function tableTotals(rows: readonly TableRow[], floorArea: number): Table
 // ---- luminaire picker ------------------------------------------------------------------------------------------
 
 export interface PickerOption {
-  /** data-product-id: the product id, or 'generic' for the generic stand-in. */
+  /** data-product-id: the product id, or `type:{family}` for a generic type. */
   id: string;
-  /** null = the generic stand-in (setProduct(intentId, null): the solver picks the family's package). */
+  /** The real product to choose; null for a generic type (the solver sizes its lumen package). */
   product: StudioProduct | null;
+  /** The generic type this row switches to; null for a real product. */
+  family: FamilyId | null;
   name: string;
-  source: 'Project library' | 'Uploaded' | 'Generic stand-in';
+  source: 'Project library' | 'Uploaded' | 'Generic type';
+  /** The type the zone uses when nothing is chosen (its kind's default). */
+  suggested: boolean;
   /** The zone uses this one now. */
   current: boolean;
 }
 
+/** A family suits a zone kind well enough to offer (the ranker's own cut-off for alternatives). */
+const TYPE_FIT = 0.3;
+
 /**
- * The picker's rows for one zone: project products in productOptions' ranked order, then the generic stand-in.
- * `uploaded` holds the product keys of the project's uploaded (IES library) products.
+ * The picker's rows for one zone: the real project products in productOptions' ranked order (the library ranks first),
+ * then one row per generic type that suits the zone (its default first, then by fit). Lumen packages are never rows of their own: a type row
+ * lets the solver step through that type's packages to land on the target, and the demo catalogue's packaged products
+ * count as their type. `uploaded` holds the product keys of the project's uploaded (IES library) products.
  */
 export function pickerOptions(
   design: RoomDesign,
@@ -143,29 +156,42 @@ export function pickerOptions(
   opts: ProductOptions,
   uploaded: ReadonlySet<string>,
 ): PickerOption[] {
-  const current = productOf(design.room, intent);
-  const currentKey = current.isGeneric ? null : productKey(current);
+  const room = design.room;
+  const current = productOf(room, intent);
+  const currentIsType = current.isGeneric || isPackaged(current);
+  const currentKey = currentIsType ? null : productKey(current);
+  const currentFamily = currentIsType ? familyOf(current) : null;
+  const def = familyOf(genericFor(intent.kind, room));
+  const fit = (f: FamilyId) => familyFit(room, intent.kind, f);
+  const families = FAMILY_IDS.filter((f) => f === def || f === currentFamily || fit(f) >= TYPE_FIT).sort(
+    (a, b) => Number(b === def) - Number(a === def) || fit(b) - fit(a) || FAMILY_IDS.indexOf(a) - FAMILY_IDS.indexOf(b),
+  );
   const out: PickerOption[] = [];
   for (const g of opts.groups) {
     if (g.label !== 'Project products') continue;
     for (const o of g.options) {
+      if (isPackaged(o.product)) continue; // a lumen package of a type, not a product of its own
       out.push({
         id: o.product.productId ?? o.key,
         product: o.product,
+        family: null,
         name: productName(o.product),
         source: uploaded.has(o.key) ? 'Uploaded' : 'Project library',
+        suggested: false,
         current: o.key === currentKey,
       });
     }
   }
-  out.push({
-    id: 'generic',
+  const types: PickerOption[] = families.map((f) => ({
+    id: `type:${f}`,
     product: null,
-    name: genericTypeName(genericFor(intent.kind, design.room)),
-    source: 'Generic stand-in',
-    current: currentKey === null,
-  });
-  return out;
+    family: f,
+    name: genericTypeName(byFamily(f)!),
+    source: 'Generic type',
+    suggested: f === def,
+    current: f === currentFamily,
+  }));
+  return [...out, ...types];
 }
 
 /** The picker's header type: the generic family the zone's luminaire behaves as. */

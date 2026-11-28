@@ -63,7 +63,7 @@ test('IES upload in the library → chosen for a zone in the luminaire menu → 
   const row0 = (await row.textContent())!;
   await cell.click();
   await expect(menu).toBeVisible();
-  // non-demo project: the library holds exactly the uploaded product, listed first, then the generic stand-in
+  // non-demo project: the library holds exactly the uploaded product, listed first, then the generic types
   const options = menu.getByTestId('luminaire-option');
   await expect(options.filter({ hasText: '6 inch downlight' })).toHaveCount(1);
   await expect(options.first()).toContainText('6 inch downlight');

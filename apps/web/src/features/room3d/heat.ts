@@ -27,6 +27,8 @@ export interface IntentHeat {
   intentId: string;
   raster: HeatRaster;
   scale: HeatScale;
+  /** The measured face's normal (plan space): the side the light falls on, so the 3D view lifts the heat toward it. */
+  normal?: P3;
 }
 
 export const HEAT_PIXELS_PER_FOOT = 8;
@@ -60,7 +62,7 @@ export function intentHeat(
   const scale = shared ?? (isEmptyTarget(intent.target) ? autoScale([{ points }]) : targetScale(intent.target));
   // spacing 0 → the rasterizer infers the lattice from the sample positions
   const raster = rasterize({ outline, normal, columnSpacing: 0, rowSpacing: 0, points }, scale, HEAT_PIXELS_PER_FOOT);
-  return { intentId: intent.id, raster, scale };
+  return { intentId: intent.id, raster, scale, normal };
 }
 
 const scaleKey = (s?: HeatScale) => (s ? `${s.min}:${s.max}:${s.label}` : '');
@@ -100,7 +102,13 @@ export function calcDesignHeat(result: CalcResult, shared?: HeatScale): Map<stri
   for (const g of result.zones) {
     if (g.zoneId.startsWith('surface:') || g.points.length === 0) continue;
     const scale = shared ?? heatScaleOf(g);
-    out.set(g.zoneId, { intentId: g.zoneId, raster: rasterize(heatZoneOf(g), scale, HEAT_PIXELS_PER_FOOT), scale });
+    const zone = heatZoneOf(g);
+    out.set(g.zoneId, {
+      intentId: g.zoneId,
+      raster: rasterize(zone, scale, HEAT_PIXELS_PER_FOOT),
+      scale,
+      normal: zone.normal,
+    });
   }
   calcCache.set(result, { key, map: out });
   return out;

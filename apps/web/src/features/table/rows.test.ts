@@ -3,7 +3,9 @@ import {
   createProduct,
   floorArea,
   genericFor,
+  isPackaged,
   office,
+  packages,
   productKey,
   productOf,
   seed,
@@ -147,15 +149,22 @@ describe('pickerOptions', () => {
   const d = solvedOffice();
   const i = d.intents.find((x) => x.kind === 'Ambient')!;
 
-  it('project products in productOptions order, then one generic stand-in row last', () => {
+  it('real products first, then one row per generic type (never one per lumen package), the default type first', () => {
     const opts = productOptions(d.room, i, [real]);
     const rows = pickerOptions(d, i, opts, new Set([productKey(real)]));
-    const project = opts.groups.find((g) => g.label === 'Project products')!.options;
-    expect(rows.slice(0, -1).map((r) => r.product && productKey(r.product))).toEqual(project.map((o) => o.key));
-    const last = rows[rows.length - 1]!;
-    expect(last).toMatchObject({ id: 'generic', product: null, source: 'Generic stand-in' });
-    expect(last.name).toBe(genericTypeName(genericFor(i.kind, d.room)));
-    expect(rows.filter((r) => r.id === 'generic')).toHaveLength(1);
+    const types = rows.filter((r) => r.family !== null);
+    expect(types[0]).toMatchObject({ id: `type:${genericFor(i.kind, d.room).family}`, suggested: true, product: null });
+    expect(types[0]!.name).toBe(genericTypeName(genericFor(i.kind, d.room)));
+    expect(new Set(types.map((r) => r.family)).size).toBe(types.length);
+    expect(types.length).toBeGreaterThan(1);
+    for (const r of types) expect(r.name).not.toMatch(/lm/);
+    // the demo catalogue's packaged products are their type's packages, not rows; a real product keeps its row
+    const products = rows.filter((r) => r.family === null);
+    expect(products.map((r) => r.id)).toEqual([real.productId]);
+    expect(rows.indexOf(products[0]!)).toBe(0);
+    expect(rows.every((r) => !r.product || !isPackaged(r.product))).toBe(true);
+    // the demo catalogue alone gives types only
+    expect(pickerOptions(d, i, productOptions(d.room, i), new Set()).every((r) => r.family !== null)).toBe(true);
   });
 
   it('uploaded products are marked Uploaded, the rest Project library', () => {
@@ -164,11 +173,19 @@ describe('pickerOptions', () => {
     const up = rows.find((r) => r.id === real.productId);
     if (up) expect(up.source).toBe('Uploaded');
     for (const r of rows) if (r.product && r.id !== real.productId) expect(r.source).toBe('Project library');
+    for (const r of rows) if (r.family) expect(r.source).toBe('Generic type');
   });
 
-  it('checks the generic row while the zone uses a generic stand-in, and the chosen product otherwise', () => {
+  it('checks the type in use, a packaged pick counting as its type, and a real product when one is chosen', () => {
     const generic = pickerOptions(d, i, productOptions(d.room, i, [real]), new Set());
-    expect(generic.filter((r) => r.current).map((r) => r.id)).toEqual(['generic']);
+    expect(generic.filter((r) => r.current).map((r) => r.id)).toEqual([`type:${genericFor(i.kind, d.room).family}`]);
+    const troffer = packages('troffer')[2]!;
+    const typed = { ...i, product: { product: troffer, agentPicked: true, reason: '', alternatives: [] } };
+    expect(
+      pickerOptions(d, typed, productOptions(d.room, typed), new Set())
+        .filter((r) => r.current)
+        .map((r) => r.id),
+    ).toEqual(['type:troffer']);
     const withReal = chosen(i, real);
     const rows = pickerOptions(d, withReal, productOptions(d.room, withReal, [real]), new Set());
     expect(rows.filter((r) => r.current).map((r) => r.id)).toEqual([real.productId]);

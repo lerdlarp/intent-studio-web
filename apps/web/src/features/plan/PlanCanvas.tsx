@@ -16,7 +16,7 @@ import { studio, useStudio } from '../../state/instance';
 import { length } from '../../state/display';
 import { snapFixtureCenter, type PaintTarget } from '../../state/store';
 import { Icon } from '../shell/Icon';
-import { FALLBACK_PALETTE, drawPlan, type Draft, type Hover, type Palette, type PlacedLabel } from './draw';
+import { FALLBACK_PALETTE, drawPlan, type Draft, type Hover, type Palette, type SelectedLabel } from './draw';
 import { roomPlanHeat } from './heat';
 import { freshCalc } from '../../state/store';
 import { TOOL_HINT, clickTarget, dragRect, hitFixture, hitIntent, toolForKey, toolLabel, toolMode } from './hit';
@@ -129,7 +129,7 @@ export function PlanCanvas() {
   const [panning, setPanning] = useState(false);
   const [announce, setAnnounce] = useState('');
   // where the selected zone's label was drawn: its actions pop up beside it
-  const [selLabel, setSelLabel] = useState<PlacedLabel | null>(null);
+  const [selLabel, setSelLabel] = useState<SelectedLabel | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const space = useRef(false);
   const fittedFor = useRef<string | null>(null);
@@ -221,7 +221,14 @@ export function PlanCanvas() {
     frameRef.current = frame;
     const placed = drawPlan(ctx, { ...frame, palette: readPalette(wrapRef.current) });
     setSelLabel((p) =>
-      p === placed || (p && placed && p.id === placed.id && p.x === placed.x && p.y === placed.y && p.w === placed.w)
+      p === placed ||
+      (p &&
+        placed &&
+        p.id === placed.id &&
+        p.x === placed.x &&
+        p.y === placed.y &&
+        p.w === placed.w &&
+        JSON.stringify([p.zone, p.avoid]) === JSON.stringify([placed.zone, placed.avoid]))
         ? p
         : placed,
     );

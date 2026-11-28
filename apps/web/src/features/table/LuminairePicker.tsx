@@ -1,5 +1,6 @@
 // The room table's luminaire cell: a select-like button (type letter, name, "Generic" chip) that opens a menu of the
-// zone's products, ranked by productOptions (project library first, then the generic stand-in). Picking one calls
+// zone's luminaires: the project's real products (library first), then the generic types that suit the zone (one row
+// each, never one per lumen package). Picking a type calls setProductType (the solver sizes its package); a product calls
 // setProduct; "Upload an IES file" opens the project Library. The menu is anchored to the cell (fixed, in a portal so
 // the table's scroll box does not clip it) and opens upward when there is no room below.
 //
@@ -129,7 +130,10 @@ function Menu({
   if (!intent) return null;
 
   const pick = (o: PickerOption) => {
-    if (!o.current) studio.getState().setProduct(row.intentId, o.product);
+    if (!o.current) {
+      if (o.family) studio.getState().setProductType(row.intentId, o.family);
+      else studio.getState().setProduct(row.intentId, o.product);
+    }
     onClose(true);
   };
   const upload = () => {
@@ -212,7 +216,10 @@ function Menu({
         >
           <span className="lum-option-text">
             <span className="lum-option-name">{o.name}</span>
-            <span className="lum-option-source muted small">{o.source}</span>
+            <span className="lum-option-source muted small">
+              {o.source}
+              {o.suggested ? ' · suggested for this zone' : ''}
+            </span>
           </span>
           {o.current && <Check />}
         </div>

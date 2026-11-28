@@ -16,6 +16,8 @@ import {
   office,
   isNominal,
   productKey,
+  family as familyOf,
+  genericFor as genericForKind,
   productOf,
   seed,
   solveAll,
@@ -783,6 +785,52 @@ describe('moveFixture (pinning)', () => {
     expect(store.getState().moveFixture(sug.id, 'nope', p2(1, 1))).toBe(false);
     expect(store.getState().moveFixture(sug.id, 'nope', p2(Number.NaN, 1))).toBe(false);
     expect(store.getState().canUndo).toBe(false);
+  });
+});
+
+describe('setProductType', () => {
+  it('switches a zone to another generic type and lets the solver size its lumen package; the default goes automatic', async () => {
+    const store = await officeAccepted();
+    const ambient = accepted(store).find((i) => i.kind === 'Ambient' && i.fixtures.length > 0)!;
+    const room = store.getState().design!.room;
+    const def = familyOf(genericForKind(ambient.kind, room));
+    const other: typeof def = def === 'troffer' ? 'downlight' : 'troffer';
+    store.getState().setProductType(ambient.id, other);
+    await store.getState().flush();
+    const typed = intentOf(store, ambient.id);
+    // the solver's own pick within the type (it writes its package and reason), never a fixed designer product
+    expect(typed.product?.agentPicked).toBe(true);
+    expect(familyOf(productOf(room, typed))).toBe(other);
+    expect(typed.fixtures.length).toBeGreaterThan(0);
+    // still the solver's to size: a much higher target moves it to a bigger package of the same type
+    const before = productOf(room, typed).lumens;
+    store
+      .getState()
+      .setTarget(ambient.id, { minimum: null, average: (ambient.target.average ?? 30) * 3, maximum: null });
+    await store.getState().flush();
+    const raised = intentOf(store, ambient.id);
+    expect(familyOf(productOf(room, raised))).toBe(other);
+    expect(productOf(room, raised).lumens).toBeGreaterThanOrEqual(before);
+    store.getState().setProductType(ambient.id, def);
+    await store.getState().flush();
+    expect(intentOf(store, ambient.id).product).toBeNull();
+  });
+
+  it('a type switch hands a hand-tuned zone back to the solver, keeping a moved fixture', async () => {
+    const store = await officeAccepted();
+    const ambient = accepted(store).find((i) => i.kind === 'Ambient' && i.fixtures.length > 0)!;
+    const moved = ambient.fixtures[0]!;
+    store.getState().moveFixture(ambient.id, moved.id, { x: moved.center.x + 2, y: moved.center.y });
+    await store.getState().flush();
+    expect(intentOf(store, ambient.id).handTuned).toBe(true);
+    const room = store.getState().design!.room;
+    const other = familyOf(genericForKind(ambient.kind, room)) === 'troffer' ? 'downlight' : 'troffer';
+    store.getState().setProductType(ambient.id, other);
+    await store.getState().flush();
+    const back = intentOf(store, ambient.id);
+    expect(back.handTuned).toBe(false);
+    expect(back.fixtures.some((f) => f.pinned)).toBe(true);
+    expect(familyOf(productOf(room, back))).toBe(other);
   });
 });
 

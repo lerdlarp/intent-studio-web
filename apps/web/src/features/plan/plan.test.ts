@@ -227,6 +227,19 @@ describe('intent label collision pass', () => {
     const out = placeLabels([box('a', 0, 0, 1), box('sel', 0, 0, Number.MAX_SAFE_INTEGER)]);
     expect(out.find((b) => b.id === 'sel')!.dy).toBe(0);
   });
+  it('steps off a luminaire when a free slot is near, and sits on one only when nothing else is free', () => {
+    const light = { x: 0, y: 0, w: 10, h: 10 };
+    const off = placeLabels([box('a', 0, 0)], 2, null, [light])[0]!;
+    expect(Math.abs(off.x - light.x) * 2 >= off.w + light.w || Math.abs(off.y - light.y) * 2 >= off.h + light.h).toBe(
+      true,
+    );
+    // the selected label moves off a luminaire too
+    const sel = placeLabels([box('sel', 0, 0, Number.MAX_SAFE_INTEGER)], 2, null, [light])[0]!;
+    expect(sel.x !== 0 || sel.y !== 0).toBe(true);
+    // a wall of luminaires leaves no free slot: the label keeps its usual place
+    const wall = Array.from({ length: 21 }, (_, k) => ({ x: 0, y: (k - 10) * 20, w: 400, h: 20 }));
+    expect(placeLabels([box('b', 0, 0)], 2, null, wall)[0]!.dy).toBe(0);
+  });
   it('heat overlay opacity stays readable', () => {
     expect(HEAT_ALPHA).toBeCloseTo(0.75, 9);
   });

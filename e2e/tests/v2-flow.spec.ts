@@ -97,7 +97,8 @@ test('cafeteria: propose, keep, edit a zone, draw a zone, room table, choose a p
   await expect(card.getByTestId('zone-estimate')).toContainText(/\d/);
   await expect(card.getByTestId('zone-estimate')).toContainText('fc');
   await expect(card).toContainText(/estimate/i);
-  await expect(card).toContainText(/\d+ × /); // "8 × 6″ downlight, generic"
+  await expect(card).toContainText(/\d+ ×/); // "8 × [6″ downlight ▾] 1,500 lm"
+  await expect(card.getByTestId('zone-luminaire-type')).toBeVisible(); // a one-click switch between types
   await expect(card.getByRole('slider')).toHaveCount(0);
   await expect(card.getByText(/More settings|Snap|Merge/)).toHaveCount(0);
   await expect(card.getByRole('button', { name: /delete|trash/i })).toHaveCount(0);
