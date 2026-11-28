@@ -39,7 +39,7 @@ export interface EstimateResult {
 }
 
 export const cloneIntents = (intents: readonly LightingIntent[]): LightingIntent[] => structuredClone([...intents]);
-const solveOptions = { prioritizeTaskZones: true, avoidWallWashOverlap: true };
+const solveOptions = { prioritizeTaskZones: true, avoidWallWashOverlap: true, neighbourLight: true };
 
 /**
  * Deep-copy the input and solve every accepted intent. Pure with respect to its input. `previous` (the design being

@@ -47,12 +47,18 @@ export interface SharedHeat {
   skipCeiling?: boolean;
 }
 
-/** Heat layers for every accepted intent with fixtures, in design order. */
+/** Whether any accepted intent has a fixture, so there is light to show. */
+export const anyLit = (design: RoomDesign): boolean =>
+  design.intents.some((i) => !i.isSuggestion && i.fixtures.length > 0);
+
+/** Heat layers for every accepted intent (its own fixtures or not: light from other zones counts), in design order. */
 export function planHeat(design: RoomDesign, pixelsPerFoot = PLAN_HEAT_PPF, shared?: SharedHeat): PlanHeatLayer[] {
-  const set = buildSources(design, productOf);
   const out: PlanHeatLayer[] = [];
+  // nothing lit yet: no heat at all (a zone without fixtures of its own still shows the light the others give it)
+  if (!anyLit(design)) return out;
+  const set = buildSources(design, productOf);
   for (const intent of design.intents) {
-    if (intent.isSuggestion || intent.fixtures.length === 0) continue;
+    if (intent.isSuggestion) continue;
     const shape = zoneShape(design, intent);
     if (!shape) continue;
     if (shared?.skipCeiling && shape.kind === 'Ceiling') continue;
@@ -175,7 +181,7 @@ function roomHeatBasis(design: RoomDesign, calc: CalcResult | null): RoomHeatBas
   } else {
     const set = buildSources(design, productOf);
     for (const intent of design.intents) {
-      if (intent.isSuggestion || intent.fixtures.length === 0) continue;
+      if (intent.isSuggestion) continue;
       const shape = zoneShape(design, intent);
       if (!shape || shape.kind === 'Ceiling') continue;
       const s = samples(shape, MAX_SAMPLES);

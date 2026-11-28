@@ -55,6 +55,8 @@ export interface Fit {
   factor: number;
   package: string | null;
   packageKey: string | null;
+  /** Placed nothing: the zones around it already light it (SolveOptions.neighbourLight). */
+  neighbourLit?: boolean;
 }
 
 export interface SolveResult {
@@ -320,9 +322,43 @@ export function place(
     return null;
   }
   const pinned = pinnedOf(intent);
+  const lit = litByNeighbours(design, intent, pinned);
+  if (lit) return lit;
   const pk = packagesFor(design, intent);
   if (pk !== null && hasTarget(intent)) return placePackaged(design, intent, pinned, startFactor, pk, previous, fresh);
   return search(makeCtx(design, intent), pinned, startFactor);
+}
+
+/** Kinds that may rely on the light of the zones around them (an effect kind, such as a wash, a glow, a pendant or an
+ * accent, is placed for its own look, so it keeps its fixtures). */
+const NEIGHBOUR_LIT: ReadonlySet<IntentKind> = new Set(['Ambient', 'Task', 'Path']);
+
+/**
+ * SolveOptions.neighbourLight: a zone whose plane the other zones' fixtures already light to its wanted level, with no
+ * point under its minimum (or under 70 % of the wanted level when it has none), places no fixtures of its own. Only a
+ * fitted zone (a target, no count of yours) with no fixture you moved. Null when the zone should place as usual.
+ */
+function litByNeighbours(design: RoomDesign, intent: LightingIntent, pinned: StudioFixture[]): Fit | null {
+  if (!session()?.neighbourLight || !NEIGHBOUR_LIT.has(intent.kind)) return null;
+  if (!hasTarget(intent) || intent.behavior.quantity !== null || pinned.length > 0) return null;
+  const saved = intent.fixtures;
+  intent.fixtures = [];
+  const e = estimateOf(design, intent);
+  const w = want(intent);
+  const floor = intent.target.minimum ?? 0.7 * w;
+  if (e.average >= w && e.minimum >= floor) {
+    return {
+      ...fit(
+        `the zones around it already light it to ${F1(e.average)} fc against ${F1(w)} fc (lowest point ${F1(e.minimum)} fc), so it adds no fixtures of its own`,
+        '',
+        0,
+        1,
+      ),
+      neighbourLit: true,
+    };
+  }
+  intent.fixtures = saved;
+  return null;
 }
 
 // §7 Balancing ---------------------------------------------------------------------------------------------------------
@@ -598,7 +634,8 @@ export function writeTrace(design: RoomDesign, intent: LightingIntent, f: Fit | 
     const count = intent.fixtures.length;
     if (intent.kind === 'Accent' && intent.targetReason.startsWith('3×') && intent.target.average !== null)
       lines.push(`${label}: target set to ${intent.targetReason}: ${D0(intent.target.average)} fc.`);
-    lines.push(`${label}: ${f.how} → ${count} × ${P}.`);
+    if (f.neighbourLit && count === 0) lines.push(`${label}: ${f.how}.`);
+    else lines.push(`${label}: ${f.how} → ${count} × ${P}.`);
     if (f.notes !== '') lines.push(`${label}: ${f.notes}.`);
     if (f.package) lines.push(f.package);
     if (hasTarget(intent) && count > 0) {
@@ -661,6 +698,11 @@ export interface SolveOptions {
   prioritizeTaskZones?: boolean;
   /** Give wall-wash housings clearance from automatic ambient fixtures at the same height. */
   avoidWallWashOverlap?: boolean;
+  /**
+   * Count the light of the zones around a zone: an ambient, task or path zone that the others already light to its
+   * target (no point under its minimum) places no fixtures of its own, and places again once they no longer do.
+   */
+  neighbourLight?: boolean;
 }
 
 /** Solve every accepted intent of the design (spec/solver.md §4.2). */
@@ -670,7 +712,7 @@ export function solveAll(design: RoomDesign, options: SolveOptions = {}): void {
     ? active.filter((i) => i.kind === 'Task' && i.region.length >= 3)
     : [];
   const wallWashes = options.avoidWallWashOverlap ? active.filter((i) => i.kind === 'WallWash') : [];
-  withSession({ taskZones, wallWashes }, () => {
+  withSession({ taskZones, wallWashes, neighbourLight: options.neighbourLight === true }, () => {
     if (taskZones.length > 0 || wallWashes.length > 0) {
       // Start with the manual placements so an old layout cannot bias the first fit.
       for (const i of active) {

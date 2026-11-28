@@ -139,11 +139,14 @@ describe('hit-testing a solved design', () => {
 });
 
 describe('plan heat', () => {
-  it('one layer per accepted intent with fixtures; wall zones lie flat in front of the wall', () => {
+  it('one layer per accepted intent, its own fixtures or not; wall zones lie flat in front of the wall', () => {
     const d = solvedOffice();
     const layers = planHeat(d);
-    const withFixtures = d.intents.filter((i) => i.fixtures.length > 0);
-    expect(layers.map((l) => l.intentId)).toEqual(withFixtures.map((i) => i.id));
+    // a zone without fixtures of its own (the keep-dim screen) still shows the light the other zones give it
+    expect(d.intents.some((i) => !i.isSuggestion && i.fixtures.length === 0)).toBe(true);
+    expect(layers.map((l) => l.intentId)).toEqual(d.intents.filter((i) => !i.isSuggestion).map((i) => i.id));
+    // nothing lit: no heat at all
+    expect(planHeat({ ...d, intents: d.intents.map((i) => ({ ...i, fixtures: [] })) })).toEqual([]);
     for (const l of layers) {
       expect(l.raster.width).toBeGreaterThan(0);
       expect(l.raster.pixels.length).toBe(l.raster.width * l.raster.height * 4);

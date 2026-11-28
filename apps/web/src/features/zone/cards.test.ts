@@ -20,7 +20,7 @@ function cafeteria(): RoomDesign {
   const room = demoRoom('Cafeteria');
   const { intents } = applyRoomIntent(room, seed(room), DEMO_INTENTS.Cafeteria);
   const d: RoomDesign = { room, intents, removedExisting: [], calculation: null, revision: 3 };
-  solveAll(d, { prioritizeTaskZones: true, avoidWallWashOverlap: true });
+  solveAll(d, { prioritizeTaskZones: true, avoidWallWashOverlap: true, neighbourLight: true });
   return d;
 }
 

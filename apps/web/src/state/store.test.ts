@@ -237,7 +237,7 @@ describe('accept all (Office demo room)', () => {
       calculation: null,
       revision: 0,
     };
-    solveAll(ref, { prioritizeTaskZones: true, avoidWallWashOverlap: true });
+    solveAll(ref, { prioritizeTaskZones: true, avoidWallWashOverlap: true, neighbourLight: true });
     const refEst = estimateAll(ref, productOf);
     ref.intents.forEach((i, k) => {
       const mine = t.design!.intents[k]!;
@@ -630,6 +630,40 @@ describe('moveFixture (pinning)', () => {
     await reloaded.getState().openRoom(ROOM_ID);
     expect(intentOf(reloaded, intent.id).fixtures).toHaveLength(0);
     expect(intentOf(reloaded, intent.id).handTuned).toBe(true);
+  });
+
+  it('a new target on a zone whose lights were all deleted gives it back to the solver, so lights return', async () => {
+    const store = await officeAccepted();
+    const ambient = accepted(store).find((i) => i.kind === 'Ambient' && i.fixtures.length > 0)!;
+    for (const f of [...ambient.fixtures]) expect(store.getState().removeFixture(ambient.id, f.id)).toBe(true);
+    await store.getState().flush();
+    expect(intentOf(store, ambient.id).fixtures).toHaveLength(0);
+    expect(intentOf(store, ambient.id).handTuned).toBe(true);
+    // still estimated (light from the other zones, or zero), never dropped
+    expect(store.getState().estimates[ambient.id]).toBeDefined();
+    const avg = ambient.target.average ?? 30;
+    expect(store.getState().setTarget(ambient.id, { minimum: null, average: avg + 10, maximum: null })).toBe(true);
+    await store.getState().flush();
+    const back = intentOf(store, ambient.id);
+    expect(back.handTuned).toBe(false);
+    expect(back.fixtures.length).toBeGreaterThan(0);
+    expect(store.getState().estimates[ambient.id]!.fixtures).toBe(back.fixtures.length);
+  });
+
+  it('a new target keeps the fixtures the designer moved where they are', async () => {
+    const store = await officeAccepted();
+    const ambient = accepted(store).find((i) => i.kind === 'Ambient' && i.fixtures.length > 0)!;
+    const moved = ambient.fixtures[0]!;
+    expect(store.getState().moveFixture(ambient.id, moved.id, { x: moved.center.x + 2, y: moved.center.y })).toBe(true);
+    await store.getState().flush();
+    const at = intentOf(store, ambient.id).fixtures.find((f) => f.id === moved.id)!.center;
+    const avg = ambient.target.average ?? 30;
+    store.getState().setTarget(ambient.id, { minimum: null, average: avg + 10, maximum: null });
+    await store.getState().flush();
+    const back = intentOf(store, ambient.id);
+    expect(back.handTuned).toBe(false);
+    const kept = back.fixtures.find((f) => f.pinned)!;
+    expect(kept.center).toEqual(at);
   });
 
   it('merges compatible overlapping areas without expanding the union or duplicating pinned fixtures', async () => {

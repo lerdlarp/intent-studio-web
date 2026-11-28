@@ -361,7 +361,10 @@ export interface StudioActions {
   /** Give a hand-tuned intent back to the solver: clears hand-tuned and unpins its fixtures, re-solves. */
   releaseHandTuned(intentId: string): boolean;
   setBehavior(intentId: string, patch: BehaviorPatch): void;
-  /** Designer target (marks targetEdited; advice never overwrites it). Rejects inconsistent ranges. */
+  /**
+   * Designer target (marks targetEdited; advice never overwrites it). Rejects inconsistent ranges. A hand-tuned zone goes
+   * back to the solver, keeping the fixtures the designer moved, so a new target can bring deleted lights back.
+   */
   setTarget(intentId: string, target: TargetRange, reason?: string): boolean;
   /** Back to the suggested target (core defaults, then advice), clearing targetEdited. */
   resetTarget(intentId: string): void;
@@ -595,6 +598,17 @@ function suggestionMeta(s: Pick<StudioData, 'design' | 'suggestionSource' | 'rat
   const rationale: Record<string, string> = {};
   for (const [id, text] of Object.entries(s.rationale)) if (open.has(id)) rationale[id] = text;
   return { source: s.suggestionSource, rationale };
+}
+
+
+/**
+ * A new target asks for a new layout: a hand-tuned zone (fixtures deleted or moved) goes back to the solver, which keeps
+ * every fixture the designer moved (pinned) and fills the rest to the new target.
+ */
+function releaseForTarget(i: LightingIntent): void {
+  if (!i.handTuned || i.isSuggestion) return;
+  i.handTuned = false;
+  if (i.product?.agentPicked && i.product.reason === HAND_TUNED_PACKAGE_REASON) i.product = null;
 }
 
 export function createStudioStore(deps: StoreDeps): StudioStore {
@@ -1419,6 +1433,9 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
           i.target = t;
           if (reason !== undefined) i.targetReason = reason.slice(0, 90);
           i.targetEdited = true;
+          // A new target asks for a new layout: a hand-tuned zone (fixtures deleted or moved) goes back to the solver,
+          // which keeps every fixture the designer moved (pinned) and fills the rest, so deleted lights can come back.
+          releaseForTarget(i);
         });
       },
 
@@ -1434,6 +1451,7 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
           i.target = { ...t.target };
           i.targetReason = t.reason;
           i.targetEdited = false;
+          releaseForTarget(i);
         });
         if (ok) adviseIntents([intentId]);
       },

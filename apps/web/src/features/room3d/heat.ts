@@ -21,6 +21,7 @@ import {
   type SourceSet,
 } from '@intent-studio/core';
 import { heatScaleOf, heatZoneOf } from '../ledger/heat';
+import { anyLit } from '../plan/heat';
 
 export interface IntentHeat {
   intentId: string;
@@ -36,7 +37,7 @@ export function intentHeat(
   set: SourceSet,
   shared?: HeatScale,
 ): IntentHeat | null {
-  if (intent.isSuggestion || intent.fixtures.length === 0) return null;
+  if (intent.isSuggestion) return null;
   const shape = zoneShape(design, intent);
   if (!shape) return null;
   const s = samples(shape, MAX_SAMPLES);
@@ -74,8 +75,12 @@ export function designHeat(design: RoomDesign, scale?: HeatScale): Map<string, I
   const key = scaleKey(scale);
   const hit = cache.get(design);
   if (hit && hit.key === key) return hit.map;
-  const set = buildSources(design, productOf);
   const out = new Map<string, IntentHeat>();
+  if (!anyLit(design)) {
+    cache.set(design, { key, map: out });
+    return out;
+  }
+  const set = buildSources(design, productOf);
   for (const i of design.intents) {
     const h = intentHeat(design, i, set, scale);
     if (h) out.set(i.id, h);
