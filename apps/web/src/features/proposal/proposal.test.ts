@@ -51,6 +51,13 @@ describe('prompt bar render', () => {
     expect(html).not.toContain('data-testid="propose-button"');
   });
 
+  it('an empty demo room: the default prompt is prefilled and Propose shows', () => {
+    studio.setState({ design: { ...design(false), intents: [] } });
+    const html = renderToString(createElement(PromptField));
+    expect(html).toContain('value="Cafeteria for social dining, from the built-in rules"');
+    expect(html).toContain('data-testid="propose-button"');
+  });
+
   it('while proposing: the button reads Proposing… and is disabled', () => {
     studio.setState({ proposing: true });
     const html = renderToString(createElement(PromptField));

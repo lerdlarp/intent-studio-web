@@ -204,3 +204,7 @@ Update after every task: tick it, add one line of evidence (tests, counts, scree
   inspector-panel removed) and type-checked, but not run: the build machine could not download Playwright's browser.
 - Open: run `pnpm e2e` on a machine with Chromium; the store still carries the unused `step` state; docs screenshots
   ux-*.png and panel-*.png are no longer produced.
+- [x] Follow-up (LJ): a demo room opens with a default prompt prefilled from its brief ("Open office for focused desk
+  work, from the built-in rules"); Propose on it, unedited, proposes the rules-based zones (the demo draft over the core
+  seed, nothing interpreted on top); edited text is proposed as typed (`proposal/defaultPrompt.ts`, tests; smoke.spec
+  now proposes the default).
