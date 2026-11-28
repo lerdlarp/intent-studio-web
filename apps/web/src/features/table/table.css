@@ -1,0 +1,217 @@
+/* Room table (bottom bar, expanded) and its luminaire picker. Tokens only: styles/contrast.test.ts guards colours. */
+.room-table-wrap {
+  overflow: auto;
+  min-height: 0;
+}
+.room-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.room-table th,
+.room-table td {
+  height: 46px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.room-table thead th {
+  height: 36px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+.room-table th:first-child,
+.room-table td:first-child {
+  padding-left: 16px;
+}
+.room-table th[scope='row'] {
+  font-weight: 500;
+}
+.room-table .room-table-hint,
+.room-table .room-table-lpd {
+  text-align: right;
+  padding-right: 16px;
+}
+.room-table .room-table-hint {
+  font-weight: 400;
+}
+
+/* rows */
+.room-table tbody tr {
+  cursor: pointer;
+}
+.room-table tbody tr:hover {
+  background: var(--hover);
+}
+.room-table tbody tr:focus-visible {
+  outline-offset: -2px;
+}
+.room-table tbody tr.is-selected {
+  background: var(--info-bg);
+}
+.room-table tbody tr.is-selected > :first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.room-table tbody tr.room-table-empty {
+  cursor: default;
+}
+.room-table tbody tr.room-table-empty:hover {
+  background: none;
+}
+
+.room-table-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.room-table-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.room-table-est strong {
+  font-weight: 700;
+}
+.room-table-est.is-miss strong {
+  color: var(--under);
+}
+.room-table-short {
+  margin-left: 10px;
+  color: var(--under);
+}
+
+/* luminaire cell: a select-like button */
+.room-table-lum {
+  width: 34%;
+}
+.lum-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 220px;
+  height: 32px;
+  padding: 0 10px;
+  text-align: left;
+  background: var(--control);
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+}
+.lum-cell[aria-expanded='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.lum-cell:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+}
+.lum-tag {
+  flex: none;
+  min-width: 1ch;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.lum-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lum-chip {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 18px;
+}
+.lum-chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* footer */
+.room-table tfoot td {
+  border-bottom: none;
+}
+.room-table-note {
+  font-size: 12px;
+}
+
+/* picker menu (portal, fixed to the cell) */
+.lum-menu {
+  position: fixed;
+  z-index: 50;
+  overflow: auto;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px var(--shadow-soft);
+}
+.lum-menu-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px 6px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.lum-menu-head .muted {
+  font-weight: 400;
+}
+.lum-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.lum-option:hover,
+.lum-option:focus-visible {
+  background: var(--hover);
+}
+.lum-option:focus-visible {
+  outline-offset: -2px;
+}
+.lum-option.is-current {
+  background: var(--info-bg);
+}
+.lum-option-text {
+  display: grid;
+  min-width: 0;
+}
+.lum-option-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lum-check {
+  flex: none;
+  margin-left: auto;
+  color: var(--ok);
+}
+.lum-menu-rule {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
+}
+.lum-upload {
+  color: var(--accent);
+}
