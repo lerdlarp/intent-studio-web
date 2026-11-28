@@ -211,3 +211,18 @@ Update after every task: tick it, add one line of evidence (tests, counts, scree
 - [x] Follow-up (LJ, screenshot): a proposed zone's card no longer spills past its edge (one `minmax(0, 1fr)` column,
   the luminaire line wraps); its estimate reads "Once added" instead of a never-ending "Estimating…" (suggestions are
   not estimated until added); proposed zones' plan labels drop the "…" estimating glyph. Test: zone/cards.test.ts.
+- [x] Follow-up (LJ, three asks):
+  - Wall zones in 3D: a click picks the zone under the pointer (a wall zone on its wall, a floor zone under it; walls
+    hide what is behind them) and opens its zone card, docked; the selected patch stands out. With + Zone on in 3D, a
+    drag across one wall draws a wall zone (span along it, band up it; a click makes a 4 ft span, a flat drag the
+    2 to 8 ft band) and the new-zone card offers the wall kinds: wall wash, task (a whiteboard, a display), accent,
+    keep-dim. Paint target `wallSpan` (state/paint.ts), pure picking in room3d/pick.ts (tests), scene rayAt /
+    setSelected / setDraft / setOrbit. Not browser-tested here (no Chromium); no e2e spec yet.
+  - A new target (setTarget, resetTarget) gives a hand-tuned zone back to the solver, keeping fixtures the designer
+    moved, so a zone whose lights were all deleted gets lights again. Heat (plan and 3D) now shows a zone without
+    fixtures of its own; no heat only while nothing in the room is lit. Store tests.
+  - Zone interplay: `SolveOptions.neighbourLight` (on in the app, off for golden parity). An ambient, task or path zone
+    that the other zones already light to its target, with no point under its minimum (or 70 % of the target), places
+    none of its own and says so in its trace; it places again once they no longer do. Demo rooms: the lobby entry path
+    drops from 22.7 to 13.0 fc (max 10) and the lobby balances inside its ranges; one data-hall aisle drops its
+    fixture. Test: core/test/solver-neighbour.test.ts.

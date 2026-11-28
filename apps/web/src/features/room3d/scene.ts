@@ -31,6 +31,7 @@ import {
   ShapeGeometry,
   SpotLight,
   PCFSoftShadowMap,
+  Raycaster,
   Texture,
   Vector2,
   Vector3,
@@ -50,6 +51,7 @@ import {
 } from './describe';
 import type { CameraPose } from './camera';
 import type { IntentHeat } from './heat';
+import type { Ray } from './pick';
 import { exposureOfEv, FILL_INTENSITY, MAX_SHADOW_LIGHTS, type LitPreview } from './litPreview';
 
 const FADED = 0.1;
@@ -112,6 +114,10 @@ export class DollhouseView {
   private disposed = false;
   private observer: ResizeObserver | null = null;
   private tmp = new Vector3();
+  private patches = new Map<string, { mesh: Mesh; base: number }>();
+  private selected: string | null = null;
+  private draft: Mesh | null = null;
+  private raycaster = new Raycaster();
   showCeiling = true;
   showHeat = true;
 
@@ -168,6 +174,8 @@ export class DollhouseView {
   setDesign(design: RoomDesign): RoomDesc {
     clearGroup(this.content);
     this.walls = [];
+    this.patches.clear();
+    this.draft = null;
     const d = describeDesign(design);
 
     if (d.floor) this.content.add(this.floorMesh(d.floor));
@@ -202,8 +210,11 @@ export class DollhouseView {
     for (const f of d.fixtures) this.content.add(this.fixtureMesh(f));
     for (const p of d.patches) {
       const m = this.patchMesh(p);
-      if (m) this.content.add(m);
+      if (!m) continue;
+      this.patches.set(p.intentId, { mesh: m, base: (m.material as MeshBasicMaterial).opacity });
+      this.content.add(m);
     }
+    this.applySelected();
     this.applyLitState();
     this.updateCutaway(true);
     this.invalidate();
@@ -286,6 +297,76 @@ export class DollhouseView {
     mesh.name = `patch:${p.intentId}`;
     mesh.renderOrder = 3;
     return mesh;
+  }
+
+  // ---- picking and drawing ---------------------------------------------------------------------------------------
+
+  /** The ray through a screen point (client px), in plan space (feet, z up). */
+  rayAt(clientX: number, clientY: number): Ray {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new Vector2(
+      ((clientX - r.left) / Math.max(r.width, 1)) * 2 - 1,
+      -((clientY - r.top) / Math.max(r.height, 1)) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const o = this.raycaster.ray.origin;
+    const d = this.raycaster.ray.direction;
+    // three (x, y up, z) → plan (x, −z, y)
+    return { origin: { x: o.x, y: -o.z, z: o.y }, dir: { x: d.x, y: -d.z, z: d.y } };
+  }
+
+  /** Highlight the selected zone's patch (null: none). */
+  setSelected(intentId: string | null): void {
+    if (this.selected === intentId) return;
+    this.selected = intentId;
+    this.applySelected();
+    this.invalidate();
+  }
+
+  private applySelected(): void {
+    for (const [id, { mesh, base }] of this.patches) {
+      const m = mesh.material as MeshBasicMaterial;
+      m.opacity = id === this.selected ? Math.min(0.6, base * 2) : base;
+      mesh.renderOrder = id === this.selected ? 4 : 3;
+    }
+  }
+
+  /** The wall zone being drawn, as a quad on the wall (three space), or null to clear it. */
+  setDraft(quad: readonly V3[] | null, color = '#3b82f6'): void {
+    if (this.draft) {
+      this.content.remove(this.draft);
+      this.draft.geometry.dispose();
+      (this.draft.material as Material).dispose();
+      this.draft = null;
+    }
+    if (quad && quad.length === 4) {
+      const geo = new BufferGeometry();
+      geo.setAttribute(
+        'position',
+        new Float32BufferAttribute(
+          quad.flatMap((v) => [...v]),
+          3,
+        ),
+      );
+      geo.setIndex([0, 1, 2, 0, 2, 3]);
+      const mat = new MeshBasicMaterial({
+        color: new Color(color),
+        transparent: true,
+        opacity: 0.45,
+        side: DoubleSide,
+        depthWrite: false,
+      });
+      this.draft = new Mesh(geo, mat);
+      this.draft.name = 'draft';
+      this.draft.renderOrder = 5;
+      this.content.add(this.draft);
+    }
+    this.invalidate();
+  }
+
+  /** Orbit on or off (off while a drag draws on a wall). */
+  setOrbit(enabled: boolean): void {
+    this.controls.enabled = enabled;
   }
 
   // ---- heat textures ---------------------------------------------------------------------------------------------

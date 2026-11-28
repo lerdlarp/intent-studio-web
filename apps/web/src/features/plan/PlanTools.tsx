@@ -1,4 +1,4 @@
-// The one floating tool group over the plan (top right): + Zone draws a zone, Heat shows the estimate heat overlay,
+// The one floating tool group over the plan (top right): + Zone draws a zone (on the plan, or across a wall in 3D), Heat shows the estimate heat overlay,
 // 3D switches the view. Each is a toggle with aria-pressed; nothing else floats over the plan.
 import type { StudioTool } from '@intent-studio/core';
 import { studio, useStudio } from '../../state/instance';
@@ -20,12 +20,15 @@ export function PlanTools() {
       <button
         type="button"
         aria-pressed={drawing}
-        onClick={() => {
-          // drawing happens on the plan, so arming the tool brings the plan back from 3D
-          if (!drawing && viewMode === '3d') setViewMode('2d');
-          setTool(drawing ? 'Select' : DRAW_ZONE_TOOL);
-        }}
-        title={drawing ? 'Stop drawing (Esc)' : 'Drag on the plan to draw a zone'}
+        // on the plan a drag draws a floor zone; in 3D a drag across a wall draws a wall zone
+        onClick={() => setTool(drawing ? 'Select' : DRAW_ZONE_TOOL)}
+        title={
+          drawing
+            ? 'Stop drawing (Esc)'
+            : threeD
+              ? 'Drag across a wall to draw a wall zone'
+              : 'Drag on the plan to draw a zone'
+        }
         data-testid="tool-zone"
       >
         + Zone

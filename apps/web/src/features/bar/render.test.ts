@@ -18,6 +18,7 @@ import { studio } from '../../state/instance';
 import { Header } from '../shell/Header';
 import { PlanTools } from '../plan/PlanTools';
 import { Verdict } from './BarVerdict';
+import { Room3D } from '../room3d/Room3D';
 
 function cafeteria(): RoomDesign {
   const room = demoRoom('Cafeteria');
@@ -53,6 +54,23 @@ describe('room shell render', () => {
     expect(html).toContain('aria-label="Undo"');
     expect(html).not.toContain('Room steps');
     expect(html).not.toContain('step-tab');
+  });
+
+  it('3D: a selected zone (a wall wash) gets its zone card; + Zone asks for a drag across a wall', () => {
+    const wash = design.intents.find((i) => i.kind === 'WallWash' && !i.isSuggestion)!;
+    studio.setState({ viewMode: '3d', selectedIntentId: wash.id });
+    let html = renderToString(createElement(Room3D));
+    expect(html).toContain('data-testid="zone-card"');
+    expect(html).toContain(`data-intent-id="${wash.id}"`);
+    expect(html).not.toContain('Drag across a wall');
+    studio.setState({ tool: 'Task', selectedIntentId: null });
+    html = renderToString(createElement(Room3D));
+    expect(html).toContain('Drag across a wall to draw a wall zone');
+    expect(html).not.toContain('data-testid="zone-card"');
+    html = renderToString(createElement(PlanTools));
+    expect(html).toContain('title="Stop drawing (Esc)"');
+    studio.setState({ tool: 'Select' });
+    expect(renderToString(createElement(PlanTools))).toContain('title="Drag across a wall to draw a wall zone"');
   });
 
   it('the plan tools are three toggles with their pressed state', () => {

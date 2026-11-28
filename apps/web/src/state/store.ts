@@ -600,7 +600,6 @@ function suggestionMeta(s: Pick<StudioData, 'design' | 'suggestionSource' | 'rat
   return { source: s.suggestionSource, rationale };
 }
 
-
 /**
  * A new target asks for a new layout: a hand-tuned zone (fixtures deleted or moved) goes back to the solver, which keeps
  * every fixture the designer moved (pinned) and fills the rest to the new target.

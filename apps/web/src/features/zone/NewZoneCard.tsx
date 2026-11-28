@@ -38,6 +38,7 @@ export function NewZoneCard({
   height,
   units,
   fallbackKind,
+  kinds = INTENT_KINDS,
   onAdd,
   onCancel,
 }: {
@@ -49,6 +50,8 @@ export function NewZoneCard({
   units: Units;
   /** The kind when the name gives no hint (the drawing tool's kind). */
   fallbackKind: IntentKind;
+  /** The kinds on offer (a wall drawn in 3D offers only the kinds that sit on a wall); every kind by default. */
+  kinds?: readonly IntentKind[];
   onAdd: (zone: NewZone) => void;
   onCancel: () => void;
 }) {
@@ -65,7 +68,8 @@ export function NewZoneCard({
     setPos((p) => (p && p.left === next.left && p.top === next.top && p.placement === next.placement ? p : next));
   });
 
-  const guessed = matchKind(name);
+  const match = matchKind(name);
+  const guessed = match !== null && kinds.includes(match) ? match : null;
   const kind = picked ?? guessed ?? fallbackKind;
   const unit = illuminanceUnit(units);
   const fallbackLevel = defaultLevel(room, kind);
@@ -124,7 +128,7 @@ export function NewZoneCard({
             // a picked kind stops the guessing; the target follows the kind until the designer types one
             onChange={(e) => setPicked(e.target.value as IntentKind)}
           >
-            {INTENT_KINDS.map((k) => (
+            {kinds.map((k) => (
               <option key={k} value={k}>
                 {intentInkName(k)}
               </option>
