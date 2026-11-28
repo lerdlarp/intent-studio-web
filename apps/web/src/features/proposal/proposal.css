@@ -1,0 +1,52 @@
+/* v2 prompt field and proposal actions (bottom bar). Tokens only: no colours here (styles/contrast.test.ts). */
+.prompt-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+.prompt-field.is-focused {
+  border-color: var(--accent);
+}
+.prompt-spark {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+}
+.prompt-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 0;
+  border: none;
+  background: none;
+  text-overflow: ellipsis;
+}
+.prompt-input:focus,
+.prompt-input:focus-visible {
+  outline: none; /* the field's border shows focus */
+}
+.prompt-input::placeholder {
+  color: var(--muted);
+}
+.prompt-input[readonly] {
+  color: var(--muted);
+}
+.prompt-note {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.prompt-propose {
+  flex: none;
+}
+.proposal-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
