@@ -1,16 +1,15 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { studio, useStudio } from '../../state/instance';
+import { BottomBar } from '../bar/BottomBar';
 import { PlanCanvas } from '../plan/PlanCanvas';
-import { PlanSummary } from '../plan/PlanText';
+import { PlanTools } from '../plan/PlanTools';
 import { Room3D } from '../room3d/Room3D';
 import { Library } from '../library/Library';
 import { Dialog } from '../shell/Dialog';
 import { PanelBoundary } from '../shell/PanelBoundary';
 import { Toast } from '../shell/Toast';
-import { StepPanel } from '../steps/StepPanel';
-import { ViewPill } from '../steps/ViewPill';
 
-/** The project's product library as a dialog over the room screen ("Manage project products" in the inspector). */
+/** The project's product library as a dialog over the room screen (the table's "Upload an IES file" opens it). */
 export function LibraryDialog({ onClose }: { onClose: () => void }) {
   const project = useStudio((s) => s.project);
   if (!project) return null;
@@ -27,35 +26,37 @@ export function LibraryDialog({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * The room screen: the plan (or 3D) full-bleed, one floating panel for the active step, and a floating view pill.
- * The header carries the steps; there is no free-text box (the room intent is set with the Intent step's tokens).
+ * The room screen (v2): the plan (or 3D) full-bleed, one floating tool group top right (PlanTools), and one bottom bar
+ * (prompt, verdict, proposal actions, Table). The stage is a two-row grid: the plan takes what the bar leaves, so the
+ * bar (and the table it opens) never covers the plan. The Library dialog opens through `onLibrary`, passed down
+ * BottomBar → RoomTable.
  */
 export function RoomScreen() {
   const design = useStudio((s) => s.design);
   const viewMode = useStudio((s) => s.viewMode);
   const [library, setLibrary] = useState(false);
+  const openLibrary = useCallback(() => setLibrary(true), []);
   if (!design) return null;
 
   return (
-    <div className="room-stage">
-      <section className={`stage-views views ${viewMode}`} aria-label="Design">
-        {viewMode !== '3d' && (
-          <PanelBoundary name="plan">
-            <PlanCanvas />
-          </PanelBoundary>
-        )}
-        {viewMode !== '2d' && (
-          <PanelBoundary name="3D">
-            <Room3D />
-          </PanelBoundary>
-        )}
-      </section>
-      <StepPanel onLibrary={() => setLibrary(true)} />
-      <ViewPill />
-      <div className="stage-summary">
-        <PlanSummary />
+    <div className="room-stage room-stage-v2">
+      <div className="stage-plan">
+        <section className={`stage-views views ${viewMode}`} aria-label="Design">
+          {viewMode !== '3d' && (
+            <PanelBoundary name="plan">
+              <PlanCanvas />
+            </PanelBoundary>
+          )}
+          {viewMode !== '2d' && (
+            <PanelBoundary name="3D">
+              <Room3D />
+            </PanelBoundary>
+          )}
+        </section>
+        <PlanTools />
+        <Toast />
       </div>
-      <Toast />
+      <BottomBar onLibrary={openLibrary} />
       {library && <LibraryDialog onClose={() => setLibrary(false)} />}
     </div>
   );
