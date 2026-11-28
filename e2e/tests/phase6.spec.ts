@@ -4,12 +4,22 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { EMPTY_UUID, demoRoom, type DemoRoomName } from '../../packages/core/src/index';
 import { addClutter, furnish, officeRoom, toGlb } from '../../packages/scene/test/helpers';
-import { goStep, openZone, toZones } from './zone';
+import {
+  OFFICE_PROMPT,
+  CAFETERIA_PROMPT,
+  clickZone,
+  design,
+  openTable,
+  proposeAndKeep,
+  saved,
+  smallestZone,
+} from './zone';
 
 // Phase 6 hardening: large-scene import (progress, simplified 3D context, extraction on the full mesh), unreadable /
-// oversized files, network errors with retry, autosave failure + retry, keyboard painting, the plan's text
-// alternative, the library dialog's focus trap, axe (no serious / critical violations) on home, project and room, and
-// the room screen layout (the step panel floats over the plan and scrolls on its own) → docs/screenshots/phase6-room.png.
+// oversized files, network errors with retry, autosave failure + retry, the plan's text alternative, the library
+// dialog's focus trap, axe (no serious / critical violations) on home, project and room (proposal, zone card, room
+// table, luminaire menu, 3D), and the v2 room layout (the plan is the page; the plan tools float top right; the bottom
+// bar docks at the bottom and grows upward into the table; nothing scrolls the page) → docs/screenshots/phase6-room.png.
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 
 const OUT = fileURLToPath(new URL('../test-results/phase6/', import.meta.url));
@@ -23,20 +33,12 @@ async function project(request: APIRequestContext, name: string, room: DemoRoomN
   expect(r.ok()).toBe(true);
   return (await r.json()).id;
 }
-const saved = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-
-async function openRoom(page: Page, projectName: string, roomLabel: RegExp, accept = true): Promise<void> {
+async function openRoom(page: Page, projectName: string, roomLabel: RegExp, prompt: string | null = OFFICE_PROMPT) {
   await page.goto('/');
   await page.getByRole('button', { name: new RegExp(projectName) }).click();
   await page.getByRole('button', { name: roomLabel }).click();
   await expect(page.getByTestId('plan-canvas')).toBeVisible();
-  if (!accept) return;
-  await toZones(page);
-  await page.getByRole('button', { name: 'Add all' }).click();
-  await expect(page.getByTestId('suggestion')).toHaveCount(0);
-  await expect(page.getByText('asking the agent')).toHaveCount(0);
-  await expect(page.getByTestId('solving')).toHaveCount(0);
-  await saved(page);
+  if (prompt) await proposeAndKeep(page, prompt);
 }
 
 /** axe on the current page: no serious or critical violations (details written to test-results/phase6). */
@@ -55,7 +57,7 @@ test('axe: home, project and room screens (incl. library dialog) have no serious
   page,
   request,
 }) => {
-  await project(request, 'Axe project');
+  const roomId = await project(request, 'Axe project');
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Open a demo room' })).toBeVisible();
   await axe(page, 'home');
@@ -64,25 +66,30 @@ test('axe: home, project and room screens (incl. library dialog) have no serious
   await axe(page, 'project');
   await page.getByRole('button', { name: /204 Open office/ }).click();
   await expect(page.getByTestId('plan-canvas')).toBeVisible();
-  await expect(page.getByTestId('intent-step')).toBeVisible();
-  await axe(page, 'room-intent');
-  await toZones(page);
-  await axe(page, 'room-suggestions');
-  await page.getByRole('button', { name: 'Add all' }).click();
-  await expect(page.getByText('asking the agent')).toHaveCount(0);
-  await openZone(page, 'Desk cluster A task');
-  await page.getByTestId('plan-summary').locator('summary').click();
-  await axe(page, 'room');
-  await goStep(page, 'luminaires');
-  await axe(page, 'room-luminaires');
-  await goStep(page, 'check');
-  await axe(page, 'room-check');
-  await goStep(page, 'luminaires');
-  await page.getByTestId('manage-products').click();
+  await axe(page, 'room-start');
+  const prompt = page.getByTestId('prompt-input');
+  await prompt.click();
+  await prompt.fill(OFFICE_PROMPT);
+  await page.getByTestId('propose-button').click();
+  await expect(page.getByTestId('proposal-tag')).toBeVisible({ timeout: 20_000 });
+  await axe(page, 'room-proposal');
+  await page.getByTestId('proposal-keep').click();
+  await expect(page.getByTestId('proposal-tag')).toHaveCount(0);
+  await expect(page.getByTestId('solving')).toHaveCount(0);
+  await saved(page);
+  const d = await design(request, roomId);
+  await clickZone(page, d, smallestZone(d).id);
+  await axe(page, 'room-zone-card');
+  const table = await openTable(page);
+  await axe(page, 'room-table');
+  await table.getByTestId('luminaire-cell').first().click();
+  await expect(page.getByTestId('luminaire-menu')).toBeVisible();
+  await axe(page, 'room-luminaire-menu');
+  await page.getByTestId('upload-ies').click();
   await expect(page.getByRole('dialog', { name: 'Project products' })).toBeVisible();
   await axe(page, 'library-dialog');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Split', exact: true }).click();
+  await page.getByTestId('tool-3d').click();
   await expect(page.getByRole('region', { name: '3D view' })).toBeVisible();
   await axe(page, 'room-3d');
 });
@@ -109,9 +116,9 @@ test('large scene: progress, extraction on the full mesh, simplified 3D context'
   await expect(page.getByTestId('import-size-warning')).toHaveCount(0); // 9 MB: no warning
   await label.fill('Cluttered office');
   await page.getByRole('button', { name: /^Create room/ }).click();
-  await expect(page.getByTestId('plan-dims')).toHaveText('Room 30′-0″ × 20′-0″'); // same room as without clutter
+  await expect(page.getByTestId('verdict')).toContainText('30 × 20 ft'); // same room as without clutter
 
-  await page.getByRole('button', { name: 'Split', exact: true }).click();
+  await page.getByTestId('tool-3d').click();
   await page.getByRole('button', { name: 'Display', exact: true }).click();
   const t1 = Date.now();
   await page.getByRole('button', { name: 'Toggle imported mesh context' }).click();
@@ -157,7 +164,6 @@ test('network errors: banner with Retry; autosave failure keeps changes and retr
   await page.getByRole('button', { name: /Net errors/ }).click();
   await page.getByRole('button', { name: /204 Open office/ }).click();
   await expect(page.getByTestId('plan-canvas')).toBeVisible();
-  await toZones(page);
 
   // saves fail with a 503 → "Not saved" + notice; the design stays; "Retry now" saves once the server is back
   let failSave = true;
@@ -166,82 +172,104 @@ test('network errors: banner with Retry; autosave failure keeps changes and retr
       ? route.fulfill({ status: 503, body: JSON.stringify({ error: 'maintenance' }), contentType: 'application/json' })
       : route.fallback(),
   );
-  await page.getByRole('button', { name: 'Add all' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Not saved' })).toBeVisible();
+  const prompt = page.getByTestId('prompt-input');
+  await prompt.click();
+  await prompt.fill(OFFICE_PROMPT);
+  await page.getByTestId('propose-button').click();
+  await page.getByTestId('proposal-keep').click();
+  await expect(page.getByRole('status').filter({ hasText: /^Not saved$/ })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'Could not save this room' })).toContainText('retrying in');
-  await expect(page.getByTestId('zone-row').first()).toBeVisible(); // local changes kept
+  await expect(page.getByTestId('verdict')).toContainText(/\d+ of \d+ zones? on target/); // local changes kept
   failSave = false;
   await page.getByTestId('save-retry').click();
   await saved(page);
 });
 
-test('keyboard: paint with a tool from the keyboard, plan text alternative, library dialog traps focus and closes on Esc', async ({
+test('keyboard: plan text alternative, Delete on the plan, library dialog traps focus and closes on Esc', async ({
   page,
   request,
 }) => {
-  await project(request, 'Keyboard');
+  const roomId = await project(request, 'Keyboard');
   await openRoom(page, 'Keyboard', /204 Open office/);
-  const before = Number(await page.getByTestId('inspector').getAttribute('data-zone-count'));
+  const zones = (await design(request, roomId)).intents.filter((i) => !i.isSuggestion);
 
-  // tool via its shortcut, then paint without a pointer
-  await page.getByTestId('plan-canvas').focus();
-  await page.keyboard.press('3'); // Wall wash
-  const target = page.getByTestId('keyboard-paint-target');
-  await expect(target).toBeVisible();
-  await target.selectOption({ index: 0 });
-  await page.getByTestId('keyboard-paint').focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('inspector')).toHaveAttribute('data-zone-count', String(before + 1));
-  await expect(page.getByTestId('solving')).toHaveCount(0);
-
-  // the plan as text lists every intent
+  // the plan as text lists every zone, labelled an estimate
   const summary = page.getByTestId('plan-summary');
   await summary.locator('summary').focus();
   await page.keyboard.press('Enter');
-  await expect(summary.locator(':scope > ul > li')).toHaveCount(before + 1);
+  await expect(summary.locator(':scope > ul > li')).toHaveCount(zones.length);
   await expect(summary).toContainText('estimate');
 
-  // library dialog: opens from the Luminaires step, focus inside, Tab wraps, Esc closes and returns focus
-  await goStep(page, 'luminaires');
-  const manage = page.getByTestId('manage-products');
-  await manage.focus();
+  // a selected zone goes with Delete from the focused plan; Ctrl+Z brings it back
+  const d = await design(request, roomId);
+  const zone = smallestZone(d);
+  await clickZone(page, d, zone.id);
+  await page.getByTestId('plan-canvas').focus();
+  await page.keyboard.press('Delete');
+  await expect(summary.locator(':scope > ul > li')).toHaveCount(zones.length - 1);
+  await page.getByTestId('plan-canvas').focus();
+  await page.keyboard.press('Control+z');
+  await expect(summary.locator(':scope > ul > li')).toHaveCount(zones.length);
+
+  // library dialog: opens from the luminaire menu's last row, focus inside, Tab wraps, Esc closes
+  const table = await openTable(page);
+  const cell = table.getByTestId('luminaire-cell').first();
+  await cell.focus();
+  await page.keyboard.press('Enter');
+  const upload = page.getByTestId('luminaire-menu').getByTestId('upload-ies');
+  await expect(upload).toBeVisible();
+  await upload.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Project products' });
   await expect(dialog).toBeVisible();
   for (let k = 0; k < 6; k++) {
     await page.keyboard.press('Tab');
-    expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
   await page.keyboard.press('Shift+Tab');
-  expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await expect(manage).toBeFocused();
 });
 
-test('room layout: the step panel floats beside the plan and scrolls on its own; screenshot', async ({
+test('room layout: the plan is the page, tools top right, the bar docks at the bottom and opens into the table; screenshot', async ({
   page,
   request,
 }) => {
   await project(request, 'Layout', 'Cafeteria');
-  await openRoom(page, 'Layout', /110 Cafeteria/);
-  await goStep(page, 'check');
-  await page.getByTestId('calc-run').click();
-  await expect(page.getByTestId('result-label')).toContainText('Full calculation', { timeout: 10_000 });
-  await expect(page.getByTestId('ledger-row').first()).toBeVisible();
+  await openRoom(page, 'Layout', /110 Cafeteria/, CAFETERIA_PROMPT);
+  const view = page.viewportSize()!;
 
-  const panel = (await page.locator('.step-panel').boundingBox())!;
   const canvas = (await page.getByTestId('plan-canvas').boundingBox())!;
-  expect(canvas.x).toBeGreaterThanOrEqual(panel.x + panel.width - 1); // the plan is not under the panel
-  expect(panel.y + panel.height).toBeLessThanOrEqual(900);
-  // the panel body scrolls on its own; the page does not scroll
-  const scroll = page.locator('.step-scroll');
-  await scroll.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  expect((await page.locator('.step-panel').boundingBox())!.y).toBeCloseTo(panel.y, 0);
+  const tools = (await page.getByTestId('plan-tools').boundingBox())!;
+  const bar = (await page.getByTestId('bottom-bar').boundingBox())!;
+  // the plan fills the room screen under the header
+  expect(canvas.width).toBeGreaterThan(view.width * 0.8);
+  expect(canvas.height).toBeGreaterThan(view.height * 0.5);
+  // the tools float top right; the bar docks at the bottom, inside the viewport
+  expect(tools.x + tools.width).toBeGreaterThan(view.width * 0.8);
+  expect(tools.y).toBeLessThan(view.height * 0.25);
+  expect(bar.y + bar.height).toBeLessThanOrEqual(view.height);
+  expect(bar.y + bar.height).toBeGreaterThan(view.height - 40);
+  expect(bar.width).toBeGreaterThan(view.width * 0.8);
+  // no stepper, step panel, view pill, selection bar or heat legend card
+  await expect(page.locator('[data-testid^="step-"], .step-panel, .view-pill, .selection-bar')).toHaveCount(0);
+  await expect(page.getByRole('note', { name: 'Heat legend' })).toHaveCount(0);
   expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
-  await scroll.evaluate((el) => el.scrollTo(0, 0));
+
+  // the table opens upward; the bar keeps its bottom; the plan stays visible above it; the page does not scroll
+  await openTable(page);
+  const open = (await page.getByTestId('bottom-bar').boundingBox())!;
+  expect(open.y).toBeLessThan(bar.y);
+  expect(Math.abs(open.y + open.height - (bar.y + bar.height))).toBeLessThan(2);
+  const plan = (await page.getByTestId('plan-canvas').boundingBox())!;
+  expect(plan.height).toBeGreaterThan(80);
+  expect(plan.y).toBeLessThan(open.y);
+  expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
+  await expect(page.getByTestId('table-toggle')).toBeInViewport();
   await saved(page);
 
   mkdirSync(fileURLToPath(new URL('../../docs/screenshots/', import.meta.url)), { recursive: true });
+  await page.mouse.move(0, 0);
   await page.screenshot({ path: SCREENSHOT, fullPage: false });
 });
