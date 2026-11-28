@@ -133,13 +133,16 @@ export function ZoneCard({
           <dt>Estimate</dt>
           <dd
             data-testid="zone-estimate"
-            className={`zone-card-estimate${off ? (off.dir === 'short' ? ' is-under' : ' is-over') : ''}`}
+            className={`zone-card-estimate${off ? (off.dir === 'short' ? ' is-under' : ' is-over') : ''}${estimate ? '' : ' is-pending'}`}
           >
-            {estimate ? `${levelText(estimate.average, units)} ${unit}` : 'Estimating…'}
-            <span className="sr-only">
-              {' '}
-              estimated average{off ? `, ${off.dir === 'short' ? 'under' : 'over'} target` : ''}
-            </span>
+            {/* a proposed zone has no fixtures yet, so nothing estimates it until it is added */}
+            {estimate ? `${levelText(estimate.average, units)} ${unit}` : suggestion ? 'Once added' : 'Estimating…'}
+            {estimate && (
+              <span className="sr-only">
+                {' '}
+                estimated average{off ? `, ${off.dir === 'short' ? 'under' : 'over'} target` : ''}
+              </span>
+            )}
           </dd>
         </div>
         {!keepDim && (

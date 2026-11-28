@@ -460,7 +460,14 @@ export function drawPlan(ctx: CanvasRenderingContext2D, f: FrameInput): PlacedLa
   const LH = 18;
   const items = new Map<
     string,
-    { text: string; nameW: number; value: string; status: TargetStatus | null; kind: LightingIntent['kind'] }
+    {
+      text: string;
+      nameW: number;
+      value: string;
+      status: TargetStatus | null;
+      kind: LightingIntent['kind'];
+      glyphW: number;
+    }
   >();
   const boxes: LabelBox[] = [];
   design.intents.forEach((i, k) => {
@@ -472,7 +479,10 @@ export function drawPlan(ctx: CanvasRenderingContext2D, f: FrameInput): PlacedLa
     // "Servery counter  33.1 fc": the name, then the estimated average (status-coloured when it misses)
     const nameW = Math.min(ctx.measureText(i.label).width, 160);
     const value = e ? `${illuminanceValue(e.average, f.units)} ${illuminanceUnit(f.units)}` : '';
-    const w = nameW + GW + 10 + (value ? ctx.measureText(value).width + 8 : 0);
+    // a proposed zone has no estimate (nothing is laid out until it is added): its label is the name alone, with no
+    // status glyph, so it never reads as "still estimating"
+    const glyphW = i.isSuggestion ? 0 : GW;
+    const w = nameW + glyphW + 10 + (value ? ctx.measureText(value).width + 8 : 0);
     // a zone covering most of the room labels its bottom-left corner, so it does not sit on the zones inside it
     let s = toScreen(v, a);
     if (i.region.length === 2) {
@@ -495,6 +505,7 @@ export function drawPlan(ctx: CanvasRenderingContext2D, f: FrameInput): PlacedLa
       value,
       status: e ? targetStatus(i.target, e.average) : null,
       kind: i.kind,
+      glyphW,
     });
     const big = i.region.length >= 3 ? area(i.region) : 0;
     boxes.push({
@@ -512,7 +523,7 @@ export function drawPlan(ctx: CanvasRenderingContext2D, f: FrameInput): PlacedLa
     const it = items.get(b.id)!;
     const x = b.x - b.w / 2;
     const y = b.y;
-    const glyph = it.status ? STATUS_GLYPH[it.status] : '…';
+    const glyph = it.glyphW === 0 ? '' : it.status ? STATUS_GLYPH[it.status] : '…';
     ctx.fillStyle = alpha(P.canvas, 0.92);
     ctx.strokeStyle = b.id === f.selectedIntentId ? P.accent : alpha(intentInkColor(it.kind), 0.8);
     ctx.lineWidth = b.id === f.selectedIntentId ? 2 : 1;
@@ -525,10 +536,10 @@ export function drawPlan(ctx: CanvasRenderingContext2D, f: FrameInput): PlacedLa
     ctx.fillText(glyph, x + 5, y + 0.5);
     ctx.font = '12px system-ui, sans-serif';
     ctx.fillStyle = P.ink;
-    ctx.fillText(it.text, x + 5 + GW, y + 0.5, 160);
+    ctx.fillText(it.text, x + 5 + it.glyphW, y + 0.5, 160);
     if (it.value) {
       ctx.fillStyle = it.status === 'Under' || it.status === 'Over' ? statusColor(P, it.status) : P.muted;
-      ctx.fillText(it.value, x + 5 + GW + it.nameW + 8, y + 0.5);
+      ctx.fillText(it.value, x + 5 + it.glyphW + it.nameW + 8, y + 0.5);
     }
   }
   ctx.textBaseline = 'alphabetic';

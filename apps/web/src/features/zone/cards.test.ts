@@ -65,6 +65,18 @@ describe('zone cards render', () => {
     expect(html).toContain('data-testid="zone-dismiss"');
   });
 
+  it('a proposed zone is not estimated until added: "Once added", never "Estimating…"', () => {
+    const proposed = { ...zone, isSuggestion: true };
+    const { [zone.id]: _gone, ...rest } = studio.getState().estimates;
+    studio.setState({
+      design: { ...design, intents: design.intents.map((i) => (i.id === zone.id ? proposed : i)) },
+      estimates: rest,
+    });
+    const html = strip(renderToString(createElement(ZoneCard, { label, width: 1000, height: 600 })));
+    expect(html).toContain('Once added');
+    expect(html).not.toContain('Estimating');
+  });
+
   it('new zone card: name, kind with every kind, target prefilled from the kind default, Add zone', () => {
     const html = strip(
       renderToString(

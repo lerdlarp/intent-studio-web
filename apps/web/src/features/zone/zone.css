@@ -216,6 +216,8 @@
   position: absolute;
   z-index: 5;
   display: grid;
+  /* one column that never grows past the card: a long luminaire line wraps instead of widening the grid */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   width: 280px;
   max-width: calc(100% - 16px);
@@ -258,6 +260,7 @@
 }
 .zone-card-rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 0;
 }
@@ -269,9 +272,11 @@
   min-height: 24px;
 }
 .zone-card-row dt {
+  flex: none;
   color: var(--muted);
 }
 .zone-card-row dd {
+  flex: 0 1 auto;
   margin: 0;
   text-align: right;
   min-width: 0;
@@ -286,9 +291,18 @@
   color: var(--over);
 }
 .zone-card-lum {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+.zone-card-row:has(.zone-card-lum) {
+  align-items: flex-start;
+}
+.zone-card-head .muted {
+  flex: none;
   white-space: nowrap;
+}
+.zone-card-estimate.is-pending {
+  font-weight: 400;
+  color: var(--muted);
 }
 .zone-card-foot {
   display: flex;

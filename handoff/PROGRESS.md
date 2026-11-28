@@ -208,3 +208,6 @@ Update after every task: tick it, add one line of evidence (tests, counts, scree
   work, from the built-in rules"); Propose on it, unedited, proposes the rules-based zones (the demo draft over the core
   seed, nothing interpreted on top); edited text is proposed as typed (`proposal/defaultPrompt.ts`, tests; smoke.spec
   now proposes the default).
+- [x] Follow-up (LJ, screenshot): a proposed zone's card no longer spills past its edge (one `minmax(0, 1fr)` column,
+  the luminaire line wraps); its estimate reads "Once added" instead of a never-ending "Estimating…" (suggestions are
+  not estimated until added); proposed zones' plan labels drop the "…" estimating glyph. Test: zone/cards.test.ts.
