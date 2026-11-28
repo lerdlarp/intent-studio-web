@@ -176,3 +176,31 @@ Update after every task: tick it, add one line of evidence (tests, counts, scree
 - Zone review round 4: a keep-dim zone's settings show only its cap ("Keep below") under "Keep it below …"; the
   count says "set by you"; the level word in settings sits under its section title; the plan's Regenerate layout hides
   while a single fixture is picked and says it drops hand moves. Round 4 reviews found only this one real problem.
+
+## Room screen v2: plan only, stripped down (2026-11-28, branch ux-simplify-pass2)
+- [x] LJ's second simplification pass (mockups: project files `intent-studio-redesign/pass2/hifi-v2/`). The room screen is
+  the plan (or 3D) full-bleed, one floating group top right (`plan/PlanTools.tsx`: + Zone, Heat, 3D) and one bottom bar
+  (`bar/BottomBar.tsx`): the prompt, the verdict ("N of M zones on target", fixtures · W · W/ft² · estimate; the room
+  size while nothing is accepted), Discard/Keep while a proposal is open, and a Table toggle that grows the bar into
+  the room table. No stepper, step panel, view pill, zone pop-up, selection bar or start splash.
+- [x] Prompt and proposal: `proposeFromPrompt(text)` turns a prompt (or an empty prompt on an empty room) into open
+  suggestions only (brief drafted demo → agent → rules, every AI path with its fallback); `keepProposal()` and
+  `discardProposal()` are one undo step each; `selectHasProposal` in `proposal/selectors.ts`. A never-saved room, demo
+  rooms included, opens empty (`demoProposalOnOpen` dependency, default false); a saved proposal survives a reload.
+- [x] Zone card (`zone/ZoneCard.tsx`) under the zone's label: name and kind, target stepper (one step of light), the
+  estimate, the luminaire line, and when it misses "Short by X" with the first fix. Delete/Backspace removes the zone
+  with the Undo toast. New-zone card (`zone/NewZoneCard.tsx`) after a draw: name, kind guessed from the name
+  (`guessKind`), target; adding is one undo step (`paintIntent(kind, target, { label, target })`). Proposed zones show
+  a "Proposal" tag on the plan; the heat legend is one line under PlanTools.
+- [x] Room table (`table/RoomTable.tsx`): one row per accepted zone (zone, target, estimate with short/over, luminaire,
+  qty, watts) with totals; rows select zones and follow the plan selection (`select()` no longer closes the table).
+  The luminaire cell opens `LuminairePicker` (productOptions order, generic last, Upload an IES file opens the Library
+  dialog). The picker shows no resulting estimate: none is available without running the solver.
+- [x] Removed: `features/steps/*` (fixes moved to `zone/fixes.ts`), `plan/ZoneActions.tsx`, `plan/SelectionBar.tsx`,
+  `zone/ZonePanel.tsx`, `inspector/Inspector.tsx`, `IntentEditor.tsx`, `fields.tsx`, `hints.ts`, `state/inputs.ts`.
+  The plan as text (`PlanSummary`) stays, visually hidden until keyboard focus reaches it.
+- Evidence: typecheck and lint clean; unit tests core 968, scene 123, server 68, web 269, e2e unit 1; check:forbidden
+  ok. e2e specs rewritten for v2 (new `v2-flow.spec.ts`, `zone-card.spec.ts`; design-ux, inspector and
+  inspector-panel removed) and type-checked, but not run: the build machine could not download Playwright's browser.
+- Open: run `pnpm e2e` on a machine with Chromium; the store still carries the unused `step` state; docs screenshots
+  ux-*.png and panel-*.png are no longer produced.

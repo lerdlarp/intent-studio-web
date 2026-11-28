@@ -856,8 +856,7 @@ button.icon-button:hover:not(:disabled) {
 
 /* ---- Room screen v2 (2026-11-28): the plan full-bleed, floating plan tools, one bottom bar ----
    The stage is a two-row grid: the plan takes at least 55% and whatever the bar leaves; the bar (and the table it
-   opens) grows upward to at most the other 45% and scrolls inside, so nothing hides under it. The selectors carry an
-   extra class so they win over the old step-panel layout (features/steps/steps.css) while it is still bundled. */
+   opens) grows upward to at most the other 45% and scrolls inside, so nothing hides under it. */
 .app.app-room .app-header {
   display: flex;
   justify-content: space-between;

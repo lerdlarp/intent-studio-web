@@ -16,14 +16,13 @@ import { studio, useStudio } from '../../state/instance';
 import { illuminanceUnit } from '../../state/display';
 import { productCatalog, type Units } from '../../state/store';
 import { productOptions } from '../inspector/productOptions';
-import { zoneFixes } from '../steps/fixes';
+import { zoneFixes } from './fixes';
 import type { PlacedLabel } from '../plan/draw';
 import { cardUnderLabel, type CardPos } from './position';
 import { headline, levelText, miss, parseLevel, startLevel, stepSize, stepValue, withHeadline } from './targetMath';
 import './zone.css';
 
 // Legacy (v1 Zones step) parts, re-exported so features/steps keeps compiling until the integrator removes both.
-export * from './ZonePanel';
 
 const isTextField = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));

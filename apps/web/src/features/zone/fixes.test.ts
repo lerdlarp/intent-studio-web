@@ -1,7 +1,6 @@
-// The step panel's pure helpers: which steps are done, and the one-tap fixes for a zone that misses its target.
+// The one-tap fixes for a zone that misses its target (the zone card's fix button).
 import { describe, expect, it } from 'vitest';
-import { createFixture, createIntent, createProduct, office, seed, type IntentEstimate } from '@intent-studio/core';
-import { stepsDone } from './progress';
+import { createFixture, createIntent, createProduct, type IntentEstimate } from '@intent-studio/core';
 import { zoneFixes } from './fixes';
 import type { ProductOptions } from '../inspector/productOptions';
 
@@ -61,22 +60,5 @@ describe('zoneFixes', () => {
     const k = zone(0);
     k.kind = 'KeepDim';
     expect(zoneFixes(k, est(40, 30), opts, mid)).toEqual([]);
-  });
-});
-
-describe('stepsDone', () => {
-  it('follows the design', () => {
-    const room = office();
-    const intents = seed(room);
-    const d = { room, intents, removedExisting: [], calculation: null, revision: 0 };
-    expect(stepsDone(null, false)).toMatchObject({ intent: false });
-    expect(stepsDone(d, false)).toEqual({ intent: false, zones: false, luminaires: false, check: false });
-    const accepted = intents.map((i) => ({ ...i, isSuggestion: false }));
-    expect(stepsDone({ ...d, intents: accepted }, true)).toMatchObject({
-      intent: true,
-      zones: true,
-      luminaires: false,
-      check: true,
-    });
   });
 });
