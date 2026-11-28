@@ -21,6 +21,11 @@
 // result with the revision it was started for; it is stale once the design revision moves past it. The project's
 // product library (uploaded IES products) is loaded per project and feeds the inspector's ranker (`productCatalog`).
 //
+// v2 (no steps): the room screen has one prompt. `proposeFromPrompt` turns it into a proposal: open suggestions only
+// (dashed on the plan), composed from the existing AI calls, each with its deterministic fallback (room intent
+// providers → propose → interpret; see ai/proposal.ts). `keepProposal` accepts them (and the drafted room intent) and
+// `discardProposal` dismisses them, each as one undo step. A never-saved room opens empty: no seed, no draft.
+//
 // Phase 6: with a `solver` (the worker client, workers/solveClient) a change shows a provisional design at once (the
 // edited intents with their previous fixtures, `solving` true) and the worker returns the solved design with its quick
 // estimate; only the reply for the latest revision is applied (rapid edits coalesce in the client). Saves, flush and
@@ -87,6 +92,14 @@ import { ApiError, type AiSource, type ProjectView, type RoomSummary, type Studi
 import { History, snapshotOf, type Snapshot } from './history';
 import { defaultProviders, draftRoomIntent, type RoomIntentProvider } from '../ai/roomIntent';
 import { AREA_KINDS, acceptInterpreted, acceptProposed, paintedIntent, type PaintTarget } from './paint';
+import {
+  MAX_PROPOSAL,
+  asSuggestions,
+  cleanPrompt,
+  shapeProposal,
+  withPromptHints,
+  withoutSameZones,
+} from '../ai/proposal';
 import {
   adoptSolved,
   cloneIntents,
@@ -213,6 +226,12 @@ export const SAVE_FAILED_PREFIX = 'Could not save this room:';
 export const conflictNotice = (revision: number): string =>
   `This room was saved from somewhere else, so the saved design (revision ${revision}) was reloaded. Your last change was not kept.`;
 
+/** Designer values for a newly painted zone (the new-zone card), applied in the paint's own undo step. */
+export interface PaintOptions {
+  label?: string;
+  target?: TargetRange;
+}
+
 /** One designer edit of an intent field. */
 export type IntentEdit =
   | { field: 'label'; value: string }
@@ -282,13 +301,13 @@ export interface StudioData {
   viewMode: ViewMode;
   /** Zone under the pointer in the plan or the zone list (highlight only; not part of undo). */
   hoverIntentId: string | null;
-  /** The Results drawer over the plan; it and the zone card never show together. */
+  /** The room table is open (v2: the bottom bar's Table toggle; was the Results drawer). Independent of the selection. */
   resultsOpen: boolean;
   /** A short-lived message over the plan; `undo` offers the Undo action (e.g. after deleting a zone). */
   toast: { text: string; undo: boolean; at: number } | null;
   /** A describe request is in flight. */
   describing: boolean;
-  /** A "Suggest a design" request is in flight. */
+  /** A "Suggest a design" request or a prompt proposal (`proposeFromPrompt`) is in flight. */
   proposing: boolean;
   /** Where the open suggestions came from: the agent ('ai') or the rules ('rules'); null when unknown (reloaded). */
   suggestionSource: AiSource | null;
@@ -297,7 +316,7 @@ export interface StudioData {
    * suggestion's trace and traces are not saved, so the rationale lives here until the suggestions are replaced.
    */
   rationale: Record<string, string>;
-  /** Active step of the room screen. */
+  /** Active step of the old stepped room screen. v2 has no steps: nothing in the store depends on it. */
   step: RoomStep;
   /** The room intent (persisted with the design as the optional `brief` draft field); null until drafted. */
   brief: RoomBrief | null;
@@ -329,8 +348,12 @@ export interface StudioActions {
   removeIntent(id: string): void;
   editIntent(id: string, edit: IntentEdit): void;
 
-  /** Paint a new accepted intent of `kind`; returns its id (selected), or null when the input makes no intent. */
-  paintIntent(kind: IntentKind, target: PaintTarget): string | null;
+  /**
+   * Paint a new accepted intent of `kind`; returns its id (selected), or null when the input makes no intent. `opts`
+   * (the new-zone card) sets the designer's label and target in the same undo step, exactly as setLabel / setTarget
+   * would (trimmed label, sanitised target; a blank label or an inconsistent target is ignored).
+   */
+  paintIntent(kind: IntentKind, target: PaintTarget, opts?: PaintOptions): string | null;
   /** Move a fixture (by hand): pins it, marks its intent hand-tuned, re-solves. */
   moveFixture(intentId: string, fixtureId: string, center: P2): boolean;
   removeFixture(intentId: string, fixtureId: string): boolean;
@@ -353,6 +376,20 @@ export interface StudioActions {
    * suggestions, never accepted intents; offline / failure → the core seed (source 'rules'). Resolves with the ids.
    */
   suggestDesign(): Promise<string[]>;
+  /**
+   * v2 prompt → a proposal of open suggestions (nothing is accepted, so Keep / Discard mean something); it replaces the
+   * open suggestions, never accepted intents. With no accepted base (Ambient) yet, the room intent is drafted (providers
+   * demo → agent → rules, refined by what the prompt states), the candidate zones come from /api/ai/propose (rules
+   * fallback: the core seed; a demo room uses the seed its draft was written for) and are shaped by the draft, and the
+   * prompt's own zones (interpret, offline interpreter fallback) are added where they are new. With a base, an empty
+   * prompt is "Suggest a design" and a prompt is interpreted into suggestions. Empty prompt on an empty room = the
+   * room's own draft. Sets `proposing` while it runs and `aiIssue` when an AI call fell back. Resolves with the ids.
+   */
+  proposeFromPrompt(text: string): Promise<string[]>;
+  /** Accept every open suggestion, plus the room intent the proposal drafted, as one undo step. Returns the ids. */
+  keepProposal(): string[];
+  /** Dismiss every open suggestion as one undo step (the drafted room intent is only applied by Keep). */
+  discardProposal(): void;
   select(intentId: string | null, fixtureId?: string | null): void;
   setTool(tool: StudioTool): void;
   setOverlay(overlay: Overlay): void;
@@ -414,6 +451,11 @@ export interface StoreDeps {
   saveRetryDelays?: readonly number[];
   /** Room intent providers (default: demo → the server agent → rules). */
   intentProviders?: readonly RoomIntentProvider[];
+  /**
+   * Opening a never-saved demo room shows its drafted proposal as open suggestions (Keep / Discard). Default false:
+   * every never-saved room, demo or not, opens empty (the v2 start mockup), and Propose drafts it.
+   */
+  demoProposalOnOpen?: boolean;
 }
 
 export const SAVE_RETRY_DELAYS_MS = [2000, 5000, 15000, 30000] as const;
@@ -565,7 +607,8 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
   let calcRun: CalcRun | null = null;
 
   let token = 0; // bumps whenever the open room changes; stale async results are dropped
-  /** The latest provider draft (its zone picks are applied with the brief; the picks themselves are not saved). */
+  /** The room intent the open proposal drafted; `keepProposal` applies it, a new proposal or leaving the room drops it. */
+  let pendingBrief: RoomIntentDraft | null = null;
   let estimateTimer: ReturnType<typeof setTimeout> | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let saving: Promise<void> | null = null;
@@ -886,6 +929,63 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
       advising = advising.then(() => run);
     };
 
+    // ---- AI calls shared by describe, suggestDesign and proposeFromPrompt ------------------------------------------
+    /** Free text → interpreted intents (untrusted; callers re-check them). Offline → the core interpreter. */
+    const interpretText = async (
+      room: StudioRoom,
+      text: string,
+      projectId: string | undefined,
+    ): Promise<{ list: LightingIntent[]; source: AiSource; issue: string | null }> => {
+      try {
+        const r = await api.interpret({ room, text: text.slice(0, 4000), ...(projectId ? { projectId } : {}) });
+        return { list: r.result, source: r.source, issue: r.lastIssue ?? null };
+      } catch {
+        return { list: interpret(room, text), source: 'rules', issue: OFFLINE_ISSUE };
+      }
+    };
+
+    /** /api/ai/propose → checked open suggestions with the agent's rationale. Offline / rules → the core seed. */
+    const proposeList = async (
+      room: StudioRoom,
+      accepted: readonly LightingIntent[],
+      projectId: string | undefined,
+    ): Promise<{
+      list: LightingIntent[];
+      source: AiSource;
+      issue: string | null;
+      rationale: Record<string, string>;
+    }> => {
+      const current = accepted.map((i) => ({
+        id: i.id,
+        kind: i.kind,
+        label: i.label,
+        wallIndex: i.wallIndex,
+        objectIndex: i.objectIndex,
+      }));
+      let list: LightingIntent[];
+      let source: AiSource;
+      let issue: string | null;
+      try {
+        const r = await api.propose({ room, intents: current, ...(projectId ? { projectId } : {}) });
+        source = r.source;
+        issue = r.lastIssue ?? null;
+        list = r.result;
+      } catch {
+        source = 'rules';
+        issue = OFFLINE_ISSUE;
+        list = [];
+      }
+      // the rules fallback is the core seed: rebuild it locally (deterministic) so its own trace is kept
+      if (source === 'rules') list = seed(room);
+      const fresh = acceptProposed(room, list, accepted);
+      const rationale: Record<string, string> = {};
+      for (const i of fresh) {
+        const line = i.trace.find((t) => t.startsWith('Agent: '));
+        if (line && source === 'ai') rationale[i.id] = line;
+      }
+      return { list: fresh, source, issue, rationale };
+    };
+
     // ---- navigation helpers --------------------------------------------------------------------------------------
     const leaveRoom = async () => {
       if (get().roomId) {
@@ -896,6 +996,7 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
       }
       releaseSolveWaiters();
       saveFailures = 0;
+      pendingBrief = null;
       stopCalc();
       set({
         roomId: null,
@@ -1048,8 +1149,9 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
           async () => {
             const [rv, dv] = await Promise.all([api.getRoom(roomId), api.getDesign(roomId)]);
             if (tok !== token) return;
+            // v2: a never-saved room opens empty (no seed suggestions): the designer prompts or draws
             const fresh = dv.revision === 0 && dv.intents.length === 0;
-            const intents = fresh ? seed(rv.room) : dv.intents;
+            const intents = dv.intents;
             const meta = fresh ? null : (dv.suggestions ?? null);
             const design = solveDesign({ room: rv.room, intents, removedExisting: dv.removedExisting }, 0);
             set({
@@ -1065,7 +1167,7 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
               estimateRevision: -1,
               calcStale: false,
               notice: null,
-              suggestionSource: fresh ? 'rules' : (meta?.source ?? null),
+              suggestionSource: meta?.source ?? null,
               rationale: meta ? { ...meta.rationale } : {},
               brief: fitDraftBrief(dv),
               briefDirty: false,
@@ -1079,7 +1181,8 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
             }
             if (get().productsProjectId !== rv.projectId) await loadProducts(rv.projectId);
             runEstimate();
-            if (!get().brief) void get().draftBrief();
+            // the room intent is drafted when the designer proposes (no draft on open, so nothing unseen is saved)
+            if (fresh && deps.demoProposalOnOpen && demoDraft(rv.room)) await get().proposeFromPrompt('');
           },
           () => get().openRoom(roomId),
         );
@@ -1187,12 +1290,22 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
         });
       },
 
-      paintIntent: (kind, target) => {
+      paintIntent: (kind, target, opts) => {
         const s = get();
         if (!s.design) return null;
         const painted = paintedIntent(s.design.room, kind, target, new Set(s.design.intents.map((i) => i.id)));
         if (!painted) return null;
         const intent = withDefaultCct(s.design.room, painted);
+        const label = opts?.label?.trim().slice(0, 40);
+        if (label) {
+          intent.label = label;
+          intent.labelSuggested = false;
+        }
+        const t = opts?.target ? sanitizeTarget(opts.target) : null;
+        if (t) {
+          intent.target = t;
+          intent.targetEdited = true;
+        }
         if (!change(null, (d) => void d.intents.push(intent))) return null;
         set({ selectedIntentId: intent.id, selectedFixtureId: null });
         adviseIntents([intent.id]);
@@ -1352,20 +1465,7 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
         const tok = token;
         const room = s.design.room;
         set({ describing: true });
-        let list: LightingIntent[];
-        let issue: string | null;
-        try {
-          const r = await api.interpret({
-            room,
-            text: t.slice(0, 4000),
-            ...(s.project ? { projectId: s.project.id } : {}),
-          });
-          list = r.result;
-          issue = r.lastIssue ?? null;
-        } catch {
-          list = interpret(room, t);
-          issue = OFFLINE_ISSUE;
-        }
+        const { list, issue } = await interpretText(room, t, s.project?.id);
         if (tok !== token || !get().design) return [];
         set({ describing: false, aiIssue: issue });
         const added = acceptInterpreted(room, list, get().design!.intents).map((i) => withDefaultCct(room, i));
@@ -1385,39 +1485,158 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
         if (!s.design || s.proposing) return [];
         const tok = token;
         const room = s.design.room;
-        const current = s.design.intents
-          .filter((i) => !i.isSuggestion)
-          .map((i) => ({ id: i.id, kind: i.kind, label: i.label, wallIndex: i.wallIndex, objectIndex: i.objectIndex }));
         set({ proposing: true });
-        let list: LightingIntent[];
-        let source: AiSource;
-        let issue: string | null;
-        try {
-          const r = await api.propose({ room, intents: current, ...(s.project ? { projectId: s.project.id } : {}) });
-          source = r.source;
-          issue = r.lastIssue ?? null;
-          list = r.result;
-        } catch {
-          source = 'rules';
-          issue = OFFLINE_ISSUE;
-          list = [];
-        }
+        const r = await proposeList(
+          room,
+          s.design.intents.filter((i) => !i.isSuggestion),
+          s.project?.id,
+        );
         if (tok !== token || !get().design) return [];
-        // the rules fallback is the core seed: rebuild it locally (deterministic) so its own trace is kept
-        if (source === 'rules') list = seed(room);
-        const accepted = get().design!.intents.filter((i) => !i.isSuggestion);
-        const fresh = acceptProposed(room, list, accepted);
+        // accepted while the request ran: drop what is now accepted (same check as before, on the latest intents)
+        const fresh = acceptProposed(
+          room,
+          r.list,
+          get().design!.intents.filter((i) => !i.isSuggestion),
+        );
         const rationale: Record<string, string> = {};
-        for (const i of fresh) {
-          const line = i.trace.find((t) => t.startsWith('Agent: '));
-          if (line && source === 'ai') rationale[i.id] = line;
-        }
-        set({ proposing: false, aiIssue: issue, suggestionSource: source, rationale });
+        for (const i of fresh) if (r.rationale[i.id]) rationale[i.id] = r.rationale[i.id]!;
+        set({ proposing: false, aiIssue: r.issue, suggestionSource: r.source, rationale });
         const ids = fresh.map((i) => i.id);
         change(null, (d) => {
           d.intents = [...d.intents.filter((i) => !i.isSuggestion), ...fresh];
         });
         return ids;
+      },
+
+      proposeFromPrompt: async (text) => {
+        const s = get();
+        if (!s.design || s.proposing) return [];
+        const t = cleanPrompt(text);
+        const tok = token;
+        const room = s.design.room;
+        const projectId = s.project?.id;
+        const acceptedNow = s.design.intents.filter((i) => !i.isSuggestion);
+        const hasBase = acceptedNow.some((i) => i.kind === 'Ambient');
+        const issues: (string | null)[] = [];
+        let fresh: LightingIntent[] = [];
+        let source: AiSource = 'rules';
+        let rationale: Record<string, string> = {};
+        let drafted: RoomIntentDraft | null = null;
+        set({ proposing: true });
+        try {
+          if (!hasBase) {
+            // 1. the room intent: providers (demo → agent → rules), then what the prompt itself states
+            const providers = deps.intentProviders ?? defaultProviders(api, (issue) => void issues.push(issue));
+            const d = await draftRoomIntent(providers, {
+              room,
+              intents: acceptedNow,
+              ...(projectId ? { projectId } : {}),
+            });
+            if (tok !== token) return [];
+            issues.push(d.issue);
+            const own = get().brief;
+            const draft = withPromptHints(
+              own?.source === 'designer' ? { brief: own, zones: d.draft.zones } : d.draft,
+              room,
+              t,
+            );
+            // 2. candidate zones: a demo draft was written against the rules seed; anything else shapes the propose call
+            const seeded: Awaited<ReturnType<typeof proposeList>> = {
+              list: acceptProposed(room, seed(room), acceptedNow),
+              source: 'rules',
+              issue: null,
+              rationale: {},
+            };
+            const cand = d.source === 'demo' ? seeded : await proposeList(room, acceptedNow, projectId);
+            if (tok !== token) return [];
+            issues.push(cand.issue);
+            fresh = shapeProposal(room, cand.list, draft);
+            source = cand.source;
+            rationale = cand.rationale;
+            // 3. zones the prompt names that the proposal does not cover yet
+            if (t !== '') {
+              const r = await interpretText(room, t, projectId);
+              if (tok !== token) return [];
+              issues.push(r.issue);
+              const extra = asSuggestions(room, acceptInterpreted(room, r.list, [...acceptedNow, ...fresh]));
+              fresh.push(...withoutSameZones(extra, [...acceptedNow, ...fresh]));
+            }
+            drafted = draft;
+          } else if (t === '') {
+            const cand = await proposeList(room, acceptedNow, projectId);
+            if (tok !== token) return [];
+            issues.push(cand.issue);
+            fresh = cand.list;
+            source = cand.source;
+            rationale = cand.rationale;
+          } else {
+            const r = await interpretText(room, t, projectId);
+            if (tok !== token) return [];
+            issues.push(r.issue);
+            fresh = asSuggestions(room, acceptInterpreted(room, r.list, acceptedNow));
+            source = r.source;
+          }
+        } finally {
+          if (tok === token) set({ proposing: false });
+        }
+        if (tok !== token || !get().design) return [];
+        set({ aiIssue: issues.find((x) => x !== null && x !== undefined) ?? null });
+        // accepted while the requests ran: keep the proposal off what is accepted now
+        const before = new Set(acceptedNow.map((i) => i.id));
+        const acceptedSince = get().design!.intents.filter((i) => !i.isSuggestion && !before.has(i.id));
+        fresh = withoutSameZones(fresh, acceptedSince).slice(0, MAX_PROPOSAL);
+        if (fresh.length === 0) {
+          set({
+            notice: t ? `Nothing new to propose from “${t.slice(0, 60)}”.` : 'Nothing new to propose for this room.',
+          });
+          return [];
+        }
+        pendingBrief = drafted;
+        const ids = new Set(fresh.map((i) => i.id));
+        const kept: Record<string, string> = {};
+        for (const [id, line] of Object.entries(rationale)) if (ids.has(id)) kept[id] = line;
+        set({ suggestionSource: source, rationale: kept });
+        change(null, (d) => {
+          d.intents = [...d.intents.filter((i) => !i.isSuggestion), ...fresh];
+        });
+        return [...ids];
+      },
+
+      keepProposal: () => {
+        const s = get();
+        if (!s.design) return [];
+        const room = s.design.room;
+        const ids: string[] = [];
+        change(null, (d) => {
+          for (const i of d.intents)
+            if (i.isSuggestion) {
+              i.isSuggestion = false;
+              Object.assign(i, withDefaultCct(room, i));
+              ids.push(i.id);
+            }
+          return ids.length > 0;
+        });
+        if (ids.length === 0) return [];
+        const drafted = pendingBrief;
+        pendingBrief = null;
+        // the drafted room intent comes with the proposal (its base level / colour are already on the base intent)
+        if (drafted && get().brief?.source !== 'designer')
+          set({ brief: drafted.brief, briefZones: drafted.zones, briefDirty: true });
+        adviseIntents(ids);
+        return ids;
+      },
+
+      discardProposal: () => {
+        const s = get();
+        if (!s.design) return;
+        const ok = change(null, (d) => {
+          const n = d.intents.length;
+          d.intents = d.intents.filter((i) => !i.isSuggestion);
+          return d.intents.length < n;
+        });
+        // (the drafted room intent stays pending: undoing the discard and keeping still applies it)
+        if (ok && s.hoverIntentId !== null && !get().design!.intents.some((i) => i.id === s.hoverIntentId))
+          set({ hoverIntentId: null });
       },
 
       select: (intentId, fixtureId = null) => {
@@ -1426,16 +1645,14 @@ export function createStudioStore(deps: StoreDeps): StudioStore {
         set({
           selectedIntentId: i ? i.id : null,
           selectedFixtureId: i && fixtureId !== null && i.fixtures.some((f) => f.id === fixtureId) ? fixtureId : null,
-          // editing a zone takes the plan back from the Results drawer
-          ...(i && !i.isSuggestion ? { resultsOpen: false } : {}),
+          // v2: the table and the selection are independent (a table row selects its zone on the plan)
         });
       },
       setTool: (tool) => set({ tool }),
       setOverlay: (overlay) => set({ overlay }),
       setViewMode: (viewMode) => set({ viewMode }),
       dismissToast: () => set({ toast: null }),
-      setResultsOpen: (resultsOpen) =>
-        set(resultsOpen ? { resultsOpen, selectedIntentId: null, selectedFixtureId: null } : { resultsOpen }),
+      setResultsOpen: (resultsOpen) => set({ resultsOpen }),
       setHover: (hoverIntentId) => {
         if (get().hoverIntentId !== hoverIntentId) set({ hoverIntentId });
       },
