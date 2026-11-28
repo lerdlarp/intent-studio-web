@@ -152,9 +152,10 @@ describe('room screen render', () => {
     expect(html).not.toContain('No target');
   });
 
-  it('the header carries the five steps', () => {
+  // v2 (2026-11-28): the header no longer carries the steps (features/bar/render.test.ts covers the v2 header)
+  it('the header carries no steps', () => {
     const html = renderToString(createElement(Header));
-    for (const name of ['Room', 'Intent', 'Zones', 'Luminaires', 'Check']) expect(html).toContain(name);
+    expect(html).not.toContain('step-tab');
     expect(html).not.toContain('data-testid="calculate"');
   });
 });

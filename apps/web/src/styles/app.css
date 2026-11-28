@@ -853,3 +853,92 @@ button.icon-button:hover:not(:disabled) {
   background: transparent;
   border-color: transparent;
 }
+
+/* ---- Room screen v2 (2026-11-28): the plan full-bleed, floating plan tools, one bottom bar ----
+   The stage is a two-row grid: the plan takes at least 55% and whatever the bar leaves; the bar (and the table it
+   opens) grows upward to at most the other 45% and scrolls inside, so nothing hides under it. The selectors carry an
+   extra class so they win over the old step-panel layout (features/steps/steps.css) while it is still bundled. */
+.app.app-room .app-header {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 16px;
+  min-height: 56px;
+}
+.app.app-room .app-main {
+  padding: 0;
+}
+.app-room .room-stage.room-stage-v2 {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: minmax(55%, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(0, 1fr);
+}
+.room-stage-v2 > .stage-plan {
+  position: relative;
+  min-height: 0;
+  display: flex;
+}
+.app-room .room-stage-v2 .stage-views {
+  position: static;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  gap: 12px;
+  padding: 16px 16px 12px;
+  grid-template-rows: minmax(0, 1fr);
+}
+.app-room .room-stage-v2 .stage-views.split {
+  grid-template-columns: 1fr 1fr;
+}
+.app-room .room-stage-v2 .stage-views > * {
+  min-height: 0;
+}
+.app-room .room-stage-v2 .plan-canvas {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+}
+.app-room .room-stage-v2 .plan-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.app-room .room-stage-v2 .plan-surface {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border: none;
+  border-radius: 12px;
+  background: var(--panel);
+}
+.app-room .room-stage-v2 .plan-surface canvas {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.app-room .room-stage-v2 .room3d {
+  height: 100%;
+  min-height: 0;
+}
+/* the plan tools float over the 3D toolbar's right end: keep its buttons clear of them */
+.app-room .room-stage-v2 .room3d-bar {
+  padding-right: 200px;
+}
+.room-stage-v2 > .stage-plan > .toast {
+  bottom: 20px;
+}
+@media (max-width: 900px) {
+  .app-room .room-stage.room-stage-v2 {
+    min-height: calc(100dvh - 120px);
+    grid-template-rows: minmax(360px, 1fr) minmax(0, auto);
+  }
+  .app-room .room-stage-v2 .bottom-bar {
+    max-height: 60vh;
+  }
+}
