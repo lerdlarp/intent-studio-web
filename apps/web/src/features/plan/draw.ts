@@ -11,7 +11,7 @@ import {
   type RoomDesign,
   type TargetStatus,
 } from '@intent-studio/core';
-import { STATUS_GLYPH } from '../../state/display';
+import { STATUS_GLYPH, illuminanceUnit, illuminanceValue, length } from '../../state/display';
 import type { Units } from '../../state/store';
 import { WALL_BAND_FT, fixtureShape, intentAnchor } from './hit';
 import type { PlanHeatLayer } from './heat';
@@ -458,15 +458,21 @@ export function drawPlan(ctx: CanvasRenderingContext2D, f: FrameInput): PlacedLa
   ctx.textBaseline = 'middle';
   const GW = 14;
   const LH = 18;
-  const items = new Map<string, { text: string; status: TargetStatus | null; kind: LightingIntent['kind'] }>();
+  const items = new Map<
+    string,
+    { text: string; nameW: number; value: string; status: TargetStatus | null; kind: LightingIntent['kind'] }
+  >();
   const boxes: LabelBox[] = [];
   design.intents.forEach((i, k) => {
-    // a suggestion is labelled only while selected, so its actions have a name to sit beside
-    if ((i.isSuggestion || f.showLabels === false) && i.id !== f.selectedIntentId) return;
+    // with labels off, only the selected zone is named (its card hangs under the label)
+    if (f.showLabels === false && i.id !== f.selectedIntentId) return;
     const a = intentAnchor(i);
     if (!a) return;
     const e = f.estimates[i.id];
-    const w = Math.min(ctx.measureText(i.label).width, 160) + GW + 10;
+    // "Servery counter  33.1 fc": the name, then the estimated average (status-coloured when it misses)
+    const nameW = Math.min(ctx.measureText(i.label).width, 160);
+    const value = e ? `${illuminanceValue(e.average, f.units)} ${illuminanceUnit(f.units)}` : '';
+    const w = nameW + GW + 10 + (value ? ctx.measureText(value).width + 8 : 0);
     // a zone covering most of the room labels its bottom-left corner, so it does not sit on the zones inside it
     let s = toScreen(v, a);
     if (i.region.length === 2) {
@@ -483,7 +489,13 @@ export function drawPlan(ctx: CanvasRenderingContext2D, f: FrameInput): PlacedLa
       const bl = toScreen(v, { x: Math.min(...i.region.map((q) => q.x)), y: Math.min(...i.region.map((q) => q.y)) });
       s = { x: bl.x + w / 2 + 8, y: bl.y - LH / 2 - 8 };
     }
-    items.set(i.id, { text: i.label, status: e ? targetStatus(i.target, e.average) : null, kind: i.kind });
+    items.set(i.id, {
+      text: i.label,
+      nameW,
+      value,
+      status: e ? targetStatus(i.target, e.average) : null,
+      kind: i.kind,
+    });
     const big = i.region.length >= 3 ? area(i.region) : 0;
     boxes.push({
       id: i.id,
@@ -514,6 +526,10 @@ export function drawPlan(ctx: CanvasRenderingContext2D, f: FrameInput): PlacedLa
     ctx.font = '12px system-ui, sans-serif';
     ctx.fillStyle = P.ink;
     ctx.fillText(it.text, x + 5 + GW, y + 0.5, 160);
+    if (it.value) {
+      ctx.fillStyle = it.status === 'Under' || it.status === 'Over' ? statusColor(P, it.status) : P.muted;
+      ctx.fillText(it.value, x + 5 + GW + it.nameW + 8, y + 0.5);
+    }
   }
   ctx.textBaseline = 'alphabetic';
 
@@ -533,6 +549,20 @@ export function drawPlan(ctx: CanvasRenderingContext2D, f: FrameInput): PlacedLa
     }
     ctx.stroke();
     ctx.setLineDash([]);
+    if (d.kind === 'rect') {
+      // live size of the drawn box, inside its bottom edge (display units)
+      const sa = toScreen(v, d.a);
+      const sb = toScreen(v, d.b);
+      const text = `${length(Math.abs(d.b.x - d.a.x), f.units)} × ${length(Math.abs(d.b.y - d.a.y), f.units)}`;
+      ctx.font = '11px system-ui, sans-serif';
+      const tw = ctx.measureText(text).width;
+      if (Math.abs(sb.x - sa.x) > tw + 8 && Math.abs(sb.y - sa.y) > 22) {
+        ctx.fillStyle = P.ink;
+        ctx.textAlign = 'center';
+        ctx.fillText(text, (sa.x + sb.x) / 2, Math.max(sa.y, sb.y) - 7);
+        ctx.textAlign = 'start';
+      }
+    }
     if (d.kind === 'polygon')
       for (const [k, p] of d.points.entries()) {
         const s = toScreen(v, p);

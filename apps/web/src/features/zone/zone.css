@@ -209,3 +209,162 @@
 .zone-settings .lum-spec {
   overflow-wrap: anywhere;
 }
+
+/* v2 zone card: a small popover under the selected zone's label on the plan (ZoneCard), and the new-zone card beside
+   a drawn rectangle (NewZoneCard). Positioned in canvas px by position.ts. */
+.zone-card {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  gap: 10px;
+  width: 280px;
+  max-width: calc(100% - 16px);
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px var(--shadow-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.zone-card.docked {
+  left: 50%;
+  bottom: 16px;
+  translate: -50% 0;
+}
+.zone-card.is-proposed {
+  border-style: dashed;
+}
+.zone-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.zone-card-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.kind-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  align-self: center;
+}
+.zone-card-rows {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.zone-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+}
+.zone-card-row dt {
+  color: var(--muted);
+}
+.zone-card-row dd {
+  margin: 0;
+  text-align: right;
+  min-width: 0;
+}
+.zone-card-estimate {
+  font-weight: 600;
+}
+.zone-card .is-under {
+  color: var(--under);
+}
+.zone-card .is-over {
+  color: var(--over);
+}
+.zone-card-lum {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zone-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.zone-card-foot button:only-child {
+  margin-left: auto;
+}
+
+/* − 40 fc + */
+.target-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--field);
+}
+.target-stepper button {
+  min-width: 28px;
+  padding: 3px 6px;
+  border: none;
+  background: none;
+  color: var(--muted);
+}
+.target-stepper button:hover:not(:disabled) {
+  color: var(--ink);
+}
+.target-stepper input {
+  width: 4.5ch;
+  padding: 3px 0;
+  border: none;
+  background: none;
+  text-align: right;
+  font-weight: 600;
+}
+.target-stepper .unit {
+  padding: 0 2px 0 3px;
+  font-weight: 600;
+}
+
+/* new zone: name, then kind and target side by side, then Add zone */
+.new-zone-card {
+  width: 300px;
+}
+.new-zone-name {
+  width: 100%;
+  font-size: 14px;
+}
+.new-zone-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.new-zone-kind,
+.new-zone-target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--field);
+}
+.new-zone-kind select,
+.new-zone-target input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  border: none;
+  background: none;
+}
+.new-zone-target input {
+  flex: 0 1 4.5ch;
+}
