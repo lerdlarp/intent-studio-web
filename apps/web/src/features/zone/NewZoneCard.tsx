@@ -1,7 +1,7 @@
 // The new-zone card (v2): after a drag with + Zone, a small popover beside the drawn rectangle asks for a name (focused),
 // a kind (guessed from the name until picked, shown with its colour) and a target, then Add zone. Escape cancels and
 // the plan clears the drawn rectangle. The solver lays out fixtures once the zone is added.
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   INTENT_KINDS,
   defaultTarget,
@@ -60,6 +60,8 @@ export function NewZoneCard({
   const [name, setName] = useState('');
   const [picked, setPicked] = useState<IntentKind | null>(null);
   const [targetText, setTargetText] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const focused = useRef(false);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -67,6 +69,14 @@ export function NewZoneCard({
     const next = cardBesideRect(rect, { w: el.offsetWidth, h: el.offsetHeight }, width, height);
     setPos((p) => (p && p.left === next.left && p.top === next.top && p.placement === next.placement ? p : next));
   });
+
+  // focus the name once the card is placed: while it waits for its position it is hidden, and a hidden field takes no
+  // focus (autoFocus would be lost)
+  useEffect(() => {
+    if (!pos || focused.current) return;
+    focused.current = true;
+    nameRef.current?.focus({ preventScroll: true });
+  }, [pos]);
 
   const match = matchKind(name);
   const guessed = match !== null && kinds.includes(match) ? match : null;
@@ -111,7 +121,7 @@ export function NewZoneCard({
         placeholder="Name, e.g. Exit path"
         maxLength={40}
         autoComplete="off"
-        autoFocus
+        ref={nameRef}
         value={name}
         onChange={(e) => setName(e.target.value)}
       />

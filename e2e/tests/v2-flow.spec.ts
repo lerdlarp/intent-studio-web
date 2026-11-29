@@ -67,7 +67,8 @@ test('cafeteria: propose, keep, edit a zone, draw a zone, room table, choose a p
   // 2 · proposal: the draft lands on the plan as open (dashed) suggestions with a Proposal tag
   await propose(page, CAFETERIA_PROMPT);
   await expect.poll(async () => suggested(await design(request, roomId)).length).toBeGreaterThan(0);
-  await expect(verdict).toContainText('estimate');
+  // open suggestions never count toward the verdict: until Keep, the room still has no lighting
+  await expect(verdict).toContainText('no lighting yet');
   await page.getByTestId('proposal-keep').click();
   await expect(page.getByTestId('proposal-tag')).toHaveCount(0);
   await expect(page.getByTestId('proposal-discard')).toHaveCount(0);

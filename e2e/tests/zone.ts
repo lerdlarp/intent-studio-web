@@ -190,10 +190,13 @@ export async function clickZone(page: Page, d: Design, id: string): Promise<Loca
   return card;
 }
 
-/** The smallest accepted area zone (a click on it is unambiguous). */
+/**
+ * The smallest accepted area zone that takes an average target (a click on it is unambiguous). Keep-dim zones are left
+ * out: their stepper sets an upper limit, not an average.
+ */
 export const smallestZone = (d: Design): Intent =>
   accepted(d)
-    .filter((i) => i.region.length >= 3)
+    .filter((i) => i.region.length >= 3 && i.kind !== 'KeepDim')
     .sort((a, b) => areaOf(a.region) - areaOf(b.region))[0]!;
 
 /** Drags on the plan between two plan points (a rectangle with + Zone on, or a fixture with it off). */

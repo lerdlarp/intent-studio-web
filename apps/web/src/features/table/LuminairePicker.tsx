@@ -107,14 +107,18 @@ function Menu({
     };
   }, [reposition]);
 
-  // focus the current choice (else the first row) when the menu opens
+  // focus the current choice (else the first row) once the menu is placed: until then it is hidden, and a hidden row
+  // takes no focus, so Escape and the arrow keys would not reach the menu
+  const focused = useRef(false);
   useEffect(() => {
+    if (!pos || focused.current) return;
+    focused.current = true;
     const k = Math.max(
       0,
       options.findIndex((o) => o.current),
     );
     items.current[k]?.focus();
-  }, []); // only on open
+  }, [pos, options]);
 
   // click outside closes (the cell toggles itself)
   useEffect(() => {

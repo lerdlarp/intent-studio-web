@@ -237,6 +237,7 @@ function LuminaireType({
   return (
     <span className="zone-card-type">
       {n > 0 && <span>{n} ×</span>}
+      {n > 0 && ' '}
       <select
         aria-label="Luminaire type"
         data-testid="zone-luminaire-type"
