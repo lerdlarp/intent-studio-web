@@ -169,7 +169,7 @@ test('cafeteria: propose, keep, edit a zone, draw a zone, room table, choose a p
   expect(plan.y).toBeLessThan(barBox.y);
   expect(barBox.y + barBox.height).toBeLessThanOrEqual(900);
   // every illuminance number in the bar and table is labelled an estimate
-  await expect(table).toContainText('Room lumen method');
+  await expect(table).toContainText('Each zone is estimated at its own height');
   await expect(table).toContainText('Every value is an estimate');
   await expect(verdict).toContainText('estimate');
   for (const r of await rows.all()) await expect(r).toContainText(/\d/);
