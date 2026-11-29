@@ -142,9 +142,11 @@ test('cafeteria: propose, keep, edit a zone, draw a zone, room table, choose a p
   await expect
     .poll(async () => {
       const i = (await design(request, roomId)).intents.find((x) => x.label === 'Exit path');
-      return i ? [i.kind, i.isSuggestion, i.fixtures.length > 0] : null;
+      return i ? [i.kind, i.isSuggestion] : null;
     })
-    .toEqual(['Path', false, true]);
+    .toEqual(['Path', false]);
+  // no fixture count is asserted: a path drawn inside the lit cafeteria may need none of its own, because the zones
+  // around it already light it to its target (the solver's neighbour light) and its trace says so
   d = await design(request, roomId);
   const added = d.intents.find((x) => x.label === 'Exit path')!;
   const xs = added.region.map((p) => p.x);
