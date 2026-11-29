@@ -33,6 +33,23 @@ export const threeToPlan = (p: V3): { x: number; y: number; z: number } => ({ x:
 export const rotYOfDeg = (deg: number): number => (deg * Math.PI) / 180;
 
 export const WALL_THICKNESS = 0.4;
+
+/**
+ * Unit offset (three space) that lifts a heat quad with corners o, u, v off its surface toward the side its light falls
+ * on: the face normal (plan space) when known, else the quad's own winding (which points into the wall for some walls).
+ */
+export function heatLift(o: V3, u: V3, v: V3, normal?: { x: number; y: number; z: number }): V3 {
+  const a = [u[0] - o[0], u[1] - o[1], u[2] - o[2]] as const;
+  const b = [v[0] - o[0], v[1] - o[1], v[2] - o[2]] as const;
+  let e: [number, number, number] = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const len = Math.hypot(...e) || 1;
+  e = [e[0] / len, e[1] / len, e[2] / len];
+  if (normal) {
+    const n = planToThree(normal.x, normal.y, normal.z);
+    if (e[0] * n[0] + e[1] * n[1] + e[2] * n[2] < 0) e = [-e[0], -e[1], -e[2]];
+  }
+  return e;
+}
 const EPS = 1e-6;
 
 // ---- walls -----------------------------------------------------------------------------------------------------

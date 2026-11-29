@@ -93,7 +93,13 @@ export function ExportMenu() {
 
   return (
     <div className="export-menu" ref={rootRef}>
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        data-testid="export-button"
+      >
         Export
       </button>
       {open && (

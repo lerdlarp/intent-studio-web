@@ -139,11 +139,14 @@ describe('hit-testing a solved design', () => {
 });
 
 describe('plan heat', () => {
-  it('one layer per accepted intent with fixtures; wall zones lie flat in front of the wall', () => {
+  it('one layer per accepted intent, its own fixtures or not; wall zones lie flat in front of the wall', () => {
     const d = solvedOffice();
     const layers = planHeat(d);
-    const withFixtures = d.intents.filter((i) => i.fixtures.length > 0);
-    expect(layers.map((l) => l.intentId)).toEqual(withFixtures.map((i) => i.id));
+    // a zone without fixtures of its own (the keep-dim screen) still shows the light the other zones give it
+    expect(d.intents.some((i) => !i.isSuggestion && i.fixtures.length === 0)).toBe(true);
+    expect(layers.map((l) => l.intentId)).toEqual(d.intents.filter((i) => !i.isSuggestion).map((i) => i.id));
+    // nothing lit: no heat at all
+    expect(planHeat({ ...d, intents: d.intents.map((i) => ({ ...i, fixtures: [] })) })).toEqual([]);
     for (const l of layers) {
       expect(l.raster.width).toBeGreaterThan(0);
       expect(l.raster.pixels.length).toBe(l.raster.width * l.raster.height * 4);
@@ -223,6 +226,19 @@ describe('intent label collision pass', () => {
   it('the selected (top-priority) label always stays at its anchor', () => {
     const out = placeLabels([box('a', 0, 0, 1), box('sel', 0, 0, Number.MAX_SAFE_INTEGER)]);
     expect(out.find((b) => b.id === 'sel')!.dy).toBe(0);
+  });
+  it('steps off a luminaire when a free slot is near, and sits on one only when nothing else is free', () => {
+    const light = { x: 0, y: 0, w: 10, h: 10 };
+    const off = placeLabels([box('a', 0, 0)], 2, null, [light])[0]!;
+    expect(Math.abs(off.x - light.x) * 2 >= off.w + light.w || Math.abs(off.y - light.y) * 2 >= off.h + light.h).toBe(
+      true,
+    );
+    // the selected label moves off a luminaire too
+    const sel = placeLabels([box('sel', 0, 0, Number.MAX_SAFE_INTEGER)], 2, null, [light])[0]!;
+    expect(sel.x !== 0 || sel.y !== 0).toBe(true);
+    // a wall of luminaires leaves no free slot: the label keeps its usual place
+    const wall = Array.from({ length: 21 }, (_, k) => ({ x: 0, y: (k - 10) * 20, w: 400, h: 20 }));
+    expect(placeLabels([box('b', 0, 0)], 2, null, wall)[0]!.dy).toBe(0);
   });
   it('heat overlay opacity stays readable', () => {
     expect(HEAT_ALPHA).toBeCloseTo(0.75, 9);

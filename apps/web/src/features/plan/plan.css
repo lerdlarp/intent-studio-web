@@ -211,57 +211,40 @@
   }
 }
 
-/* the selected zone's actions, beside its name on the plan (ZoneActions) */
-.zone-pop {
+/* v2: the heat legend as one line under the floating plan tools (top right) */
+.plan-heat-line {
   position: absolute;
-  z-index: 4;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  top: 56px;
+  right: 12px;
+  z-index: 3;
+  flex-wrap: nowrap;
   gap: 6px;
-  max-width: min(420px, calc(100% - 16px));
-  padding: 5px 6px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 4px 16px var(--shadow-soft);
-  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px var(--shadow-soft);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
-.zone-pop.docked {
-  left: 50%;
-  bottom: 16px;
-  translate: -50% 0;
+.plan-heat-line .ramp {
+  width: 96px;
+  height: 8px;
+  border-radius: 4px;
 }
-.zone-pop .plan-selection {
-  display: contents;
-}
-.zone-pop button {
+
+/* v2: open suggestions on the plan are a proposal; a tag in the bottom-right corner says so */
+.plan-proposal-tag {
+  position: absolute;
+  right: 10px;
+  bottom: 28px;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 28px;
-  padding: 0 9px;
-  font-size: 12px;
-}
-.zone-pop .danger {
-  color: var(--muted);
-}
-.zone-pop .danger:hover,
-.zone-pop .danger:focus-visible {
-  color: var(--over);
-}
-.zone-pop select {
-  min-height: 28px;
-  font-size: 12px;
-}
-.zone-pop-tag {
-  padding: 0 4px 0 2px;
-  color: var(--muted);
-  font-weight: 600;
-}
-/* a setting that is on: tinted, so it never reads as the main action */
-.zone-pop button[aria-pressed='true'] {
+  padding: 3px 10px;
+  border-radius: 999px;
   background: var(--info-bg);
-  border-color: var(--accent);
   color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
 }

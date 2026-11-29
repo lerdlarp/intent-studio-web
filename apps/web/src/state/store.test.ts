@@ -16,6 +16,8 @@ import {
   office,
   isNominal,
   productKey,
+  family as familyOf,
+  genericFor as genericForKind,
   productOf,
   seed,
   solveAll,
@@ -32,6 +34,7 @@ import {
 import { ApiError, createApi, type AiReply, type DesignView, type StudioApi } from '../api/client';
 import { COALESCE_MS } from './history';
 import { issueBanner } from './display';
+import { selectHasProposal } from '../features/proposal/selectors';
 import {
   DENSITY_MAX,
   DENSITY_MIN,
@@ -66,10 +69,22 @@ interface Fake {
   setProducts(list: StudioProduct[]): void;
 }
 
-/** In-memory server: one project, one room (Office), revisioned design. */
-function fakeApi(room: StudioRoom = office()): Fake {
+/**
+ * In-memory server: one project, one room (Office), revisioned design. v2 opens a never-saved room empty, so by default
+ * the stored design (revision 0) holds the core seed as open suggestions (what v1 showed on open); `fresh` stores none.
+ */
+function fakeApi(room: StudioRoom = office(), opts: { fresh?: boolean } = {}): Fake {
   let revision = 0;
-  let saved: DesignView = { roomId: ROOM_ID, revision: 0, intents: [], removedExisting: [], updatedAt: null };
+  let saved: DesignView = opts.fresh
+    ? { roomId: ROOM_ID, revision: 0, intents: [], removedExisting: [], updatedAt: null }
+    : {
+        roomId: ROOM_ID,
+        revision: 0,
+        intents: seed(room),
+        removedExisting: [],
+        suggestions: { source: 'rules', rationale: {} },
+        updatedAt: null,
+      };
   const puts: Fake['puts'] = [];
   let products: StudioProduct[] = [];
   let adviseFn = async (r: StudioRoom, intents: LightingIntent[]): Promise<AiReply<IntentAdvice[]>> => ({
@@ -162,14 +177,28 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('room open', () => {
-  it('seeds suggestions for a never-saved room; they place nothing', async () => {
-    const store = await openOffice(fakeApi().api);
+  it('a never-saved room opens empty: no suggestions, no drafted intent, nothing saved', async () => {
+    const fake = fakeApi(office(), { fresh: true });
+    const store = await openOffice(fake.api);
     const s = store.getState();
     expect(s.screen).toBe('room');
-    expect(suggestions(store).map((i) => i.label)).toEqual(seed(office()).map((i) => i.label));
-    expect(s.design!.intents.every((i) => i.fixtures.length === 0)).toBe(true);
+    expect(s.design!.intents).toEqual([]);
+    expect(selectHasProposal(s)).toBe(false);
+    expect(s.brief).toBeNull();
+    expect(s.suggestionSource).toBeNull();
     expect(s.canUndo).toBe(false);
     expect(s.save).toBe('idle');
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 2);
+    expect(fake.puts).toHaveLength(0);
+  });
+
+  it('a saved design keeps its open suggestions (a proposal survives a reload); they place nothing', async () => {
+    const store = await openOffice(fakeApi().api);
+    const s = store.getState();
+    expect(suggestions(store).map((i) => i.label)).toEqual(seed(office()).map((i) => i.label));
+    expect(s.design!.intents.every((i) => i.fixtures.length === 0)).toBe(true);
+    expect(selectHasProposal(s)).toBe(true);
+    expect(s.suggestionSource).toBe('rules');
   });
 });
 
@@ -210,7 +239,7 @@ describe('accept all (Office demo room)', () => {
       calculation: null,
       revision: 0,
     };
-    solveAll(ref, { prioritizeTaskZones: true, avoidWallWashOverlap: true });
+    solveAll(ref, { prioritizeTaskZones: true, avoidWallWashOverlap: true, neighbourLight: true });
     const refEst = estimateAll(ref, productOf);
     ref.intents.forEach((i, k) => {
       const mine = t.design!.intents[k]!;
@@ -435,7 +464,7 @@ describe('autosave conflict (mocked fetch)', () => {
       if (method === 'GET' && url === `/api/rooms/${room.id}/design`) {
         designCalls++;
         return designCalls === 1
-          ? json(200, { roomId: room.id, revision: 0, intents: [], removedExisting: [], updatedAt: null })
+          ? json(200, { roomId: room.id, revision: 0, intents: seed(room), removedExisting: [], updatedAt: null })
           : json(200, { roomId: room.id, revision: 5, intents: [serverIntent], removedExisting: [], updatedAt: 't' });
       }
       if (method === 'GET' && url === '/api/projects') return json(200, [PROJECT]);
@@ -489,6 +518,40 @@ const intentOf = (s: StudioStore, id: string) => s.getState().design!.intents.fi
 const EAST_WALL = 1;
 
 describe('paintIntent', () => {
+  it('with the new-zone card options: label and target in the same undo step; advice keeps them', async () => {
+    const store = await officeAccepted();
+    const region = [p2(2, 2), p2(8, 2), p2(8, 6), p2(2, 6)];
+    const before = store.getState().design!.intents.length;
+    const id = store.getState().paintIntent(
+      'Task',
+      { region },
+      {
+        label: '  Reading nook  ',
+        target: { minimum: null, average: 35, maximum: null },
+      },
+    )!;
+    const i = intentOf(store, id);
+    expect(i).toMatchObject({ label: 'Reading nook', labelSuggested: false, targetEdited: true, isSuggestion: false });
+    expect(i.target).toEqual({ minimum: null, average: 35, maximum: null });
+    await store.getState().adviceSettled();
+    expect(intentOf(store, id).label).toBe('Reading nook');
+    expect(intentOf(store, id).target.average).toBe(35);
+    store.getState().undo(); // one step removes the zone with its label and target
+    expect(store.getState().design!.intents).toHaveLength(before);
+    expect(store.getState().canUndo).toBe(true); // the accept-all step is still there
+    // a blank label and an inconsistent target are ignored (the core defaults stay)
+    const id2 = store.getState().paintIntent(
+      'Task',
+      { region },
+      {
+        label: '   ',
+        target: { minimum: 50, average: 10, maximum: null },
+      },
+    )!;
+    const ref = store.getState().design!.intents.find((x) => x.id === id2)!;
+    expect(ref).toMatchObject({ labelSuggested: true, targetEdited: false });
+  });
+
   it('a wash painted on a wall: core label / target / plane, accepted, solved, estimated', async () => {
     const store = await officeAccepted();
     const id = store.getState().paintIntent('WallWash', { wallIndex: EAST_WALL })!;
@@ -569,6 +632,40 @@ describe('moveFixture (pinning)', () => {
     await reloaded.getState().openRoom(ROOM_ID);
     expect(intentOf(reloaded, intent.id).fixtures).toHaveLength(0);
     expect(intentOf(reloaded, intent.id).handTuned).toBe(true);
+  });
+
+  it('a new target on a zone whose lights were all deleted gives it back to the solver, so lights return', async () => {
+    const store = await officeAccepted();
+    const ambient = accepted(store).find((i) => i.kind === 'Ambient' && i.fixtures.length > 0)!;
+    for (const f of [...ambient.fixtures]) expect(store.getState().removeFixture(ambient.id, f.id)).toBe(true);
+    await store.getState().flush();
+    expect(intentOf(store, ambient.id).fixtures).toHaveLength(0);
+    expect(intentOf(store, ambient.id).handTuned).toBe(true);
+    // still estimated (light from the other zones, or zero), never dropped
+    expect(store.getState().estimates[ambient.id]).toBeDefined();
+    const avg = ambient.target.average ?? 30;
+    expect(store.getState().setTarget(ambient.id, { minimum: null, average: avg + 10, maximum: null })).toBe(true);
+    await store.getState().flush();
+    const back = intentOf(store, ambient.id);
+    expect(back.handTuned).toBe(false);
+    expect(back.fixtures.length).toBeGreaterThan(0);
+    expect(store.getState().estimates[ambient.id]!.fixtures).toBe(back.fixtures.length);
+  });
+
+  it('a new target keeps the fixtures the designer moved where they are', async () => {
+    const store = await officeAccepted();
+    const ambient = accepted(store).find((i) => i.kind === 'Ambient' && i.fixtures.length > 0)!;
+    const moved = ambient.fixtures[0]!;
+    expect(store.getState().moveFixture(ambient.id, moved.id, { x: moved.center.x + 2, y: moved.center.y })).toBe(true);
+    await store.getState().flush();
+    const at = intentOf(store, ambient.id).fixtures.find((f) => f.id === moved.id)!.center;
+    const avg = ambient.target.average ?? 30;
+    store.getState().setTarget(ambient.id, { minimum: null, average: avg + 10, maximum: null });
+    await store.getState().flush();
+    const back = intentOf(store, ambient.id);
+    expect(back.handTuned).toBe(false);
+    const kept = back.fixtures.find((f) => f.pinned)!;
+    expect(kept.center).toEqual(at);
   });
 
   it('merges compatible overlapping areas without expanding the union or duplicating pinned fixtures', async () => {
@@ -688,6 +785,52 @@ describe('moveFixture (pinning)', () => {
     expect(store.getState().moveFixture(sug.id, 'nope', p2(1, 1))).toBe(false);
     expect(store.getState().moveFixture(sug.id, 'nope', p2(Number.NaN, 1))).toBe(false);
     expect(store.getState().canUndo).toBe(false);
+  });
+});
+
+describe('setProductType', () => {
+  it('switches a zone to another generic type and lets the solver size its lumen package; the default goes automatic', async () => {
+    const store = await officeAccepted();
+    const ambient = accepted(store).find((i) => i.kind === 'Ambient' && i.fixtures.length > 0)!;
+    const room = store.getState().design!.room;
+    const def = familyOf(genericForKind(ambient.kind, room));
+    const other: typeof def = def === 'troffer' ? 'downlight' : 'troffer';
+    store.getState().setProductType(ambient.id, other);
+    await store.getState().flush();
+    const typed = intentOf(store, ambient.id);
+    // the solver's own pick within the type (it writes its package and reason), never a fixed designer product
+    expect(typed.product?.agentPicked).toBe(true);
+    expect(familyOf(productOf(room, typed))).toBe(other);
+    expect(typed.fixtures.length).toBeGreaterThan(0);
+    // still the solver's to size: a much higher target moves it to a bigger package of the same type
+    const before = productOf(room, typed).lumens;
+    store
+      .getState()
+      .setTarget(ambient.id, { minimum: null, average: (ambient.target.average ?? 30) * 3, maximum: null });
+    await store.getState().flush();
+    const raised = intentOf(store, ambient.id);
+    expect(familyOf(productOf(room, raised))).toBe(other);
+    expect(productOf(room, raised).lumens).toBeGreaterThanOrEqual(before);
+    store.getState().setProductType(ambient.id, def);
+    await store.getState().flush();
+    expect(intentOf(store, ambient.id).product).toBeNull();
+  });
+
+  it('a type switch hands a hand-tuned zone back to the solver, keeping a moved fixture', async () => {
+    const store = await officeAccepted();
+    const ambient = accepted(store).find((i) => i.kind === 'Ambient' && i.fixtures.length > 0)!;
+    const moved = ambient.fixtures[0]!;
+    store.getState().moveFixture(ambient.id, moved.id, { x: moved.center.x + 2, y: moved.center.y });
+    await store.getState().flush();
+    expect(intentOf(store, ambient.id).handTuned).toBe(true);
+    const room = store.getState().design!.room;
+    const other = familyOf(genericForKind(ambient.kind, room)) === 'troffer' ? 'downlight' : 'troffer';
+    store.getState().setProductType(ambient.id, other);
+    await store.getState().flush();
+    const back = intentOf(store, ambient.id);
+    expect(back.handTuned).toBe(false);
+    expect(back.fixtures.some((f) => f.pinned)).toBe(true);
+    expect(familyOf(productOf(room, back))).toBe(other);
   });
 });
 
@@ -1312,18 +1455,31 @@ describe('error states (Phase 6)', () => {
   });
 });
 
-describe('results drawer and zone card', () => {
-  it('opening Results clears the selection; selecting an accepted zone closes Results', async () => {
+describe('room table and selection (v2: independent)', () => {
+  it('opening or closing the table keeps the selection', async () => {
     const store = await openOffice(fakeApi().api);
     store.getState().acceptAll();
     const id = store.getState().design!.intents.find((i) => !i.isSuggestion)!.id;
     store.getState().select(id);
     store.getState().setResultsOpen(true);
-    expect(store.getState().selectedIntentId).toBeNull();
     expect(store.getState().resultsOpen).toBe(true);
-    store.getState().select(id);
+    expect(store.getState().selectedIntentId).toBe(id);
+    store.getState().setResultsOpen(false);
     expect(store.getState().resultsOpen).toBe(false);
     expect(store.getState().selectedIntentId).toBe(id);
+  });
+
+  it('selecting a zone (e.g. clicking its table row) or clearing the selection keeps the table open', async () => {
+    const store = await openOffice(fakeApi().api);
+    store.getState().acceptAll();
+    const [a, b] = store.getState().design!.intents.filter((i) => !i.isSuggestion);
+    store.getState().setResultsOpen(true);
+    store.getState().select(a!.id);
+    expect(store.getState()).toMatchObject({ resultsOpen: true, selectedIntentId: a!.id });
+    store.getState().select(b!.id);
+    expect(store.getState()).toMatchObject({ resultsOpen: true, selectedIntentId: b!.id });
+    store.getState().select(null);
+    expect(store.getState()).toMatchObject({ resultsOpen: true, selectedIntentId: null });
   });
 });
 
@@ -1425,5 +1581,186 @@ describe('room steps and room intent', () => {
     });
     store.getState().setStep('zones');
     expect(store.getState().overlay).toBe('none');
+  });
+});
+
+// ---- v2: one prompt → a proposal of open suggestions; Keep / Discard -------------------------------------------
+
+describe('proposal (v2 prompt)', () => {
+  const NON_DEMO_ID = '00000000-0000-0000-0000-0000000000bb';
+  const nonDemoOffice = (): StudioRoom => ({ ...office(), id: NON_DEMO_ID });
+  const openFresh = async (
+    room: StudioRoom = office(),
+    deps: Partial<Parameters<typeof createStudioStore>[0]> = {},
+  ) => {
+    const fake = fakeApi(room, { fresh: true });
+    const store = createStudioStore({ api: fake.api, now, ...deps });
+    await store.getState().openRoom(ROOM_ID);
+    return { fake, store };
+  };
+  const officePicks = DEMO_INTENTS.Office.zones.filter((z) => z.accept);
+
+  it('empty prompt on an empty demo room: the demo draft as suggestions only (base + picked zones), nothing accepted', async () => {
+    const { fake, store } = await openFresh();
+    const p = store.getState().proposeFromPrompt('');
+    expect(store.getState().proposing).toBe(true);
+    const ids = await p;
+    const s = store.getState();
+    expect(s.proposing).toBe(false);
+    expect(accepted(store)).toHaveLength(0);
+    expect(suggestions(store).map((i) => i.id)).toEqual(ids);
+    expect(ids).toHaveLength(1 + officePicks.length);
+    expect(selectHasProposal(s)).toBe(true);
+    const base = suggestions(store).find((i) => i.kind === 'Ambient')!;
+    expect(base.target.average).toBe(DEMO_INTENTS.Office.brief.level);
+    expect(base.behavior.cct).toBe(DEMO_INTENTS.Office.brief.cct);
+    expect(suggestions(store).map((i) => i.label)).toEqual(
+      expect.arrayContaining(officePicks.map((z) => z.label).filter((l) => l !== '')),
+    );
+    // suggestions place nothing yet; the brief waits for Keep; the AI was never asked to place fixtures
+    expect(suggestions(store).every((i) => i.fixtures.length === 0 && i.product === null)).toBe(true);
+    expect(s.brief).toBeNull();
+    expect(fake.proposeCalls).toHaveLength(0); // a demo draft shapes the rules seed it was written for
+    expect(s.canUndo).toBe(true);
+  });
+
+  it('offline on a room that is not a demo: rules draft + core seed + offline interpreter, the prompt shapes the base', async () => {
+    const { fake, store } = await openFresh(nonDemoOffice());
+    fake.setPropose(() => Promise.reject(new TypeError('Failed to fetch')));
+    fake.setInterpret(() => Promise.reject(new TypeError('Failed to fetch')));
+    const ids = await store.getState().proposeFromPrompt('A warm office. Wash the east wall.');
+    const s = store.getState();
+    expect(s.aiIssue).toBe(OFFLINE_ISSUE);
+    expect(s.suggestionSource).toBe('rules');
+    expect(accepted(store)).toHaveLength(0);
+    expect(suggestions(store).map((i) => i.id)).toEqual(ids);
+    // the rules draft picks no zones, so every seed suggestion stays
+    expect(suggestions(store).map((i) => i.label)).toEqual(
+      expect.arrayContaining(seed(nonDemoOffice()).map((i) => i.label)),
+    );
+    expect(suggestions(store).find((i) => i.kind === 'Ambient')!.behavior.cct).toBe(3000); // "warm"
+    // the east wall wash is in the proposal once (from the seed or the interpreter, never twice)
+    expect(suggestions(store).filter((i) => i.kind === 'WallWash' && i.wallIndex === EAST_WALL)).toHaveLength(1);
+    expect(fake.proposeCalls).toHaveLength(1);
+  });
+
+  it('re-proposing replaces the open suggestions; AI rows are untrusted', async () => {
+    const { fake, store } = await openFresh(nonDemoOffice());
+    await store.getState().proposeFromPrompt('');
+    const first = suggestions(store).map((i) => i.id);
+    const bogus = createIntent({
+      id: 'x',
+      kind: 'Accent',
+      region: [p2(5, 5)],
+      wallIndex: 42,
+      objectIndex: -3,
+      isSuggestion: false,
+      handTuned: true,
+      fixtures: [createFixture({ pinned: true })],
+    });
+    fake.setInterpret(async () => ({ source: 'ai', result: [bogus] }));
+    await store.getState().proposeFromPrompt('an accent somewhere');
+    const now2 = suggestions(store);
+    expect(now2.some((i) => first.includes(i.id))).toBe(false);
+    const accent = now2.find((i) => i.kind === 'Accent' && i.region[0]!.x === 5)!;
+    expect(accent).toMatchObject({ isSuggestion: true, handTuned: false, wallIndex: null, objectIndex: null });
+    expect(accent.fixtures).toEqual([]);
+    expect(accepted(store)).toHaveLength(0);
+  });
+
+  it('with an accepted base the prompt is interpreted into suggestions; accepted zones are untouched', async () => {
+    const store = await officeAccepted();
+    const before = accepted(store).map((i) => i.id);
+    const ids = await store.getState().proposeFromPrompt('wash the east wall');
+    expect(ids).toHaveLength(1);
+    expect(intentOf(store, ids[0]!)).toMatchObject({ kind: 'WallWash', wallIndex: EAST_WALL, isSuggestion: true });
+    expect(accepted(store).map((i) => i.id)).toEqual(before);
+    // empty prompt with a base: "Suggest a design" (nothing new for a fully accepted seed)
+    expect(await store.getState().proposeFromPrompt('')).toEqual([]);
+    expect(store.getState().notice).toMatch(/Nothing new/);
+    expect(intentOf(store, ids[0]!).isSuggestion).toBe(true); // the open proposal stays
+  });
+
+  it('keepProposal accepts every suggestion and the drafted brief as one undo step; the solver lays them out', async () => {
+    const { fake, store } = await openFresh();
+    const ids = await store.getState().proposeFromPrompt('A warm office for focused desk work');
+    const kept = store.getState().keepProposal();
+    expect(kept.sort()).toEqual([...ids].sort());
+    const s = store.getState();
+    expect(suggestions(store)).toHaveLength(0);
+    expect(accepted(store)).toHaveLength(ids.length);
+    expect(selectHasProposal(s)).toBe(false);
+    expect(accepted(store).some((i) => i.fixtures.length > 0)).toBe(true);
+    expect(s.brief).toMatchObject({ ...DEMO_INTENTS.Office.brief, cct: 3000 });
+    await store.getState().adviceSettled();
+    await store.getState().flush();
+    expect(fake.puts.at(-1)!.brief).toMatchObject({ purpose: 'focused desk work', cct: 3000 });
+
+    store.getState().undo(); // one step: back to the open proposal
+    expect(accepted(store)).toHaveLength(0);
+    expect(
+      suggestions(store)
+        .map((i) => i.id)
+        .sort(),
+    ).toEqual([...ids].sort());
+    store.getState().undo(); // the proposal itself
+    expect(store.getState().design!.intents).toEqual([]);
+  });
+
+  it('discardProposal dismisses every suggestion as one undo step; accepted zones stay', async () => {
+    const store = await officeAccepted();
+    const before = accepted(store).map((i) => i.id);
+    const ids = await store.getState().proposeFromPrompt('wash the east wall');
+    store.getState().discardProposal();
+    expect(suggestions(store)).toHaveLength(0);
+    expect(accepted(store).map((i) => i.id)).toEqual(before);
+    expect(selectHasProposal(store.getState())).toBe(false);
+    store.getState().undo();
+    expect(suggestions(store).map((i) => i.id)).toEqual(ids);
+    expect(accepted(store).map((i) => i.id)).toEqual(before);
+    // nothing open: discard and keep are no-ops (no undo step)
+    store.getState().discardProposal();
+    const depth = store.getState().revision;
+    store.getState().discardProposal();
+    expect(store.getState().keepProposal()).toEqual([]);
+    expect(store.getState().revision).toBe(depth);
+  });
+
+  it('discarding a drafted proposal leaves no brief; undo + keep still applies it', async () => {
+    const { store } = await openFresh();
+    await store.getState().proposeFromPrompt('');
+    store.getState().discardProposal();
+    expect(store.getState().brief).toBeNull();
+    store.getState().undo();
+    store.getState().keepProposal();
+    expect(store.getState().brief).toEqual(DEMO_INTENTS.Office.brief);
+  });
+
+  it('opening a never-saved demo room shows its proposal only with demoProposalOnOpen', async () => {
+    const off = await openFresh();
+    expect(off.store.getState().design!.intents).toEqual([]);
+    const on = await openFresh(office(), { demoProposalOnOpen: true });
+    expect(accepted(on.store)).toHaveLength(0);
+    expect(suggestions(on.store)).toHaveLength(1 + officePicks.length);
+    const other = await openFresh(nonDemoOffice(), { demoProposalOnOpen: true });
+    expect(other.store.getState().design!.intents).toEqual([]); // not a demo room: still empty
+  });
+
+  it('a stale proposal (room changed while it ran) is dropped', async () => {
+    const { fake, store } = await openFresh(nonDemoOffice());
+    let release!: () => void;
+    fake.setPropose(
+      (room) =>
+        new Promise((r) => {
+          release = () => r({ result: seed(room), source: 'rules', lastIssue: OFFLINE_ISSUE });
+        }),
+    );
+    const p = store.getState().proposeFromPrompt('');
+    await vi.waitFor(() => expect(fake.proposeCalls).toHaveLength(1));
+    await store.getState().openRoom(ROOM_ID);
+    release();
+    expect(await p).toEqual([]);
+    expect(store.getState().design!.intents).toEqual([]);
+    expect(store.getState().proposing).toBe(false);
   });
 });

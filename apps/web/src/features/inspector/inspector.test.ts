@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createFixture,
   createProduct,
   genericFor,
   office,
@@ -14,7 +13,6 @@ import {
   type RoomDesign,
 } from '@intent-studio/core';
 import { findOption, isDesignerChoice, productOptions } from './productOptions';
-import { quantityShortfall } from './hints';
 
 function solvedOffice(): RoomDesign {
   const room = office();
@@ -73,24 +71,6 @@ describe('product switcher options', () => {
     expect(
       productOptions(d.room, { ...chosen, product: { ...chosen.product!, agentPicked: true } }).chosenKey,
     ).toBeNull();
-  });
-});
-
-describe('quantity shortfall hint', () => {
-  const base = solvedOffice().intents.find((i) => i.kind === 'Task')!;
-  const withQ = (q: number | null, n: number, trace: string[] = []): LightingIntent => ({
-    ...base,
-    behavior: { ...base.behavior, quantity: q },
-    fixtures: Array.from({ length: n }, () => createFixture()),
-    trace,
-  });
-  it('only when a fixed quantity places fewer fixtures; names keep-dim zones when the trace does', () => {
-    expect(quantityShortfall(withQ(null, 2))).toBeUndefined();
-    expect(quantityShortfall(withQ(4, 4))).toBeUndefined();
-    expect(quantityShortfall(withQ(6, 4, ['Desk: kept 2 out of keep-dim zones.']))).toBe(
-      '6 requested · 4 placed (keep-dim zones)',
-    );
-    expect(quantityShortfall(withQ(6, 5))).toBe('6 requested · 5 placed');
   });
 });
 

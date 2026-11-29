@@ -1,0 +1,154 @@
+/* Room screen v2 (2026-11-28): the one bottom bar and the floating plan tools. Tokens only (styles/contrast.test.ts). */
+
+/* ---- bottom bar ---- */
+.bottom-bar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 16px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 4px 18px var(--shadow-soft);
+  overflow: hidden;
+}
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 14px;
+  flex: none;
+}
+.bottom-bar.is-open .bar-row {
+  border-bottom: 1px solid var(--line);
+}
+.bar-prompt {
+  flex: 0 1 520px;
+  min-width: 240px;
+}
+.bar-verdict {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.bar-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.bar-dot.is-ok {
+  background: var(--ok);
+}
+.bar-dot.is-warn {
+  background: var(--under);
+}
+.bar-headline {
+  font-weight: 600;
+  flex: none;
+}
+.bar-totals {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+.bar-actions button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+button.bar-table-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.bar-table-toggle svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  transform: rotate(180deg);
+}
+button.bar-table-toggle[aria-expanded='true'] {
+  background: var(--info-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.bar-table-toggle[aria-expanded='true'] svg {
+  color: var(--accent);
+  transform: none;
+}
+/* the table scrolls inside the bar; the bar itself stops at its share of the stage (styles/app.css) */
+.bar-table {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 900px) {
+  .bar-row {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .bar-prompt {
+    flex-basis: 100%;
+  }
+  .bar-verdict {
+    white-space: normal;
+    flex-wrap: wrap;
+  }
+}
+
+/* ---- plan tools: one floating group, top right of the plan ---- */
+.plan-tools {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px var(--shadow-soft);
+}
+.plan-tools button {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.plan-tools button:first-child {
+  color: var(--ink);
+}
+.plan-tools button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.plan-tools button[aria-pressed='true'] {
+  background: var(--info-bg);
+  color: var(--accent);
+  font-weight: 600;
+}

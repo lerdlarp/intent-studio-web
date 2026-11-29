@@ -176,3 +176,71 @@ Update after every task: tick it, add one line of evidence (tests, counts, scree
 - Zone review round 4: a keep-dim zone's settings show only its cap ("Keep below") under "Keep it below …"; the
   count says "set by you"; the level word in settings sits under its section title; the plan's Regenerate layout hides
   while a single fixture is picked and says it drops hand moves. Round 4 reviews found only this one real problem.
+
+## Room screen v2: plan only, stripped down (2026-11-28, branch ux-simplify-pass2)
+- [x] LJ's second simplification pass (mockups: project files `intent-studio-redesign/pass2/hifi-v2/`). The room screen is
+  the plan (or 3D) full-bleed, one floating group top right (`plan/PlanTools.tsx`: + Zone, Heat, 3D) and one bottom bar
+  (`bar/BottomBar.tsx`): the prompt, the verdict ("N of M zones on target", fixtures · W · W/ft² · estimate; the room
+  size while nothing is accepted), Discard/Keep while a proposal is open, and a Table toggle that grows the bar into
+  the room table. No stepper, step panel, view pill, zone pop-up, selection bar or start splash.
+- [x] Prompt and proposal: `proposeFromPrompt(text)` turns a prompt (or an empty prompt on an empty room) into open
+  suggestions only (brief drafted demo → agent → rules, every AI path with its fallback); `keepProposal()` and
+  `discardProposal()` are one undo step each; `selectHasProposal` in `proposal/selectors.ts`. A never-saved room, demo
+  rooms included, opens empty (`demoProposalOnOpen` dependency, default false); a saved proposal survives a reload.
+- [x] Zone card (`zone/ZoneCard.tsx`) under the zone's label: name and kind, target stepper (one step of light), the
+  estimate, the luminaire line, and when it misses "Short by X" with the first fix. Delete/Backspace removes the zone
+  with the Undo toast. New-zone card (`zone/NewZoneCard.tsx`) after a draw: name, kind guessed from the name
+  (`guessKind`), target; adding is one undo step (`paintIntent(kind, target, { label, target })`). Proposed zones show
+  a "Proposal" tag on the plan; the heat legend is one line under PlanTools.
+- [x] Room table (`table/RoomTable.tsx`): one row per accepted zone (zone, target, estimate with short/over, luminaire,
+  qty, watts) with totals; rows select zones and follow the plan selection (`select()` no longer closes the table).
+  The luminaire cell opens `LuminairePicker` (productOptions order, generic last, Upload an IES file opens the Library
+  dialog). The picker shows no resulting estimate: none is available without running the solver.
+- [x] Removed: `features/steps/*` (fixes moved to `zone/fixes.ts`), `plan/ZoneActions.tsx`, `plan/SelectionBar.tsx`,
+  `zone/ZonePanel.tsx`, `inspector/Inspector.tsx`, `IntentEditor.tsx`, `fields.tsx`, `hints.ts`, `state/inputs.ts`.
+  The plan as text (`PlanSummary`) stays, visually hidden until keyboard focus reaches it.
+- Evidence: typecheck and lint clean; unit tests core 968, scene 123, server 68, web 269, e2e unit 1; check:forbidden
+  ok. e2e specs rewritten for v2 (new `v2-flow.spec.ts`, `zone-card.spec.ts`; design-ux, inspector and
+  inspector-panel removed) and type-checked, but not run: the build machine could not download Playwright's browser.
+- Open: run `pnpm e2e` on a machine with Chromium; the store still carries the unused `step` state; docs screenshots
+  ux-*.png and panel-*.png are no longer produced.
+- [x] Follow-up (LJ): a demo room opens with a default prompt prefilled from its brief ("Open office for focused desk
+  work, from the built-in rules"); Propose on it, unedited, proposes the rules-based zones (the demo draft over the core
+  seed, nothing interpreted on top); edited text is proposed as typed (`proposal/defaultPrompt.ts`, tests; smoke.spec
+  now proposes the default).
+- [x] Follow-up (LJ, screenshot): a proposed zone's card no longer spills past its edge (one `minmax(0, 1fr)` column,
+  the luminaire line wraps); its estimate reads "Once added" instead of a never-ending "Estimating…" (suggestions are
+  not estimated until added); proposed zones' plan labels drop the "…" estimating glyph. Test: zone/cards.test.ts.
+- [x] Follow-up (LJ, three asks):
+  - Wall zones in 3D: a click picks the zone under the pointer (a wall zone on its wall, a floor zone under it; walls
+    hide what is behind them) and opens its zone card, docked; the selected patch stands out. With + Zone on in 3D, a
+    drag across one wall draws a wall zone (span along it, band up it; a click makes a 4 ft span, a flat drag the
+    2 to 8 ft band) and the new-zone card offers the wall kinds: wall wash, task (a whiteboard, a display), accent,
+    keep-dim. Paint target `wallSpan` (state/paint.ts), pure picking in room3d/pick.ts (tests), scene rayAt /
+    setSelected / setDraft / setOrbit. Not browser-tested here (no Chromium); no e2e spec yet.
+  - A new target (setTarget, resetTarget) gives a hand-tuned zone back to the solver, keeping fixtures the designer
+    moved, so a zone whose lights were all deleted gets lights again. Heat (plan and 3D) now shows a zone without
+    fixtures of its own; no heat only while nothing in the room is lit. Store tests.
+  - Zone interplay: `SolveOptions.neighbourLight` (on in the app, off for golden parity). An ambient, task or path zone
+    that the other zones already light to its target, with no point under its minimum (or 70 % of the target), places
+    none of its own and says so in its trace; it places again once they no longer do. Demo rooms: the lobby entry path
+    drops from 22.7 to 13.0 fc (max 10) and the lobby balances inside its ranges; one data-hall aisle drops its
+    fixture. Test: core/test/solver-neighbour.test.ts.
+- [x] Follow-up (LJ, three more asks):
+  - Wall-zone heat in 3D: the heat patch of a wall zone was lifted into the wall (the quad normal pointed outward), so
+    the wall face hid it. `IntentHeat.normal` (the face the light falls on) and `heatLift` (room3d/describe.ts) lift it
+    toward the room, for the quick estimate and the full calculation alike. The plan strip already had the data.
+    Test: room3d/pick.test.ts ("3D heat on wall zones").
+  - Labels and the zone card: plan labels step off luminaires (`placeLabels` obstacles: a nudge or a small sideways
+    shift, and only sit on one when nothing near is free; the selected label too). The zone card sits beside its zone
+    (right, left, below, above, or under or above the label) where it covers the least of the zone, the luminaires and
+    the other zones, never its own label (`cardNearZone`, zone/position.ts). Tests: plan.test.ts, position.test.ts.
+  - Luminaire choice by type: the table's luminaire menu and a new select on the zone card list generic types only
+    (those that suit the zone, its default first and marked suggested), never one row per lumen package; the demo
+    catalogue's packaged products count as their type, real and uploaded products keep their rows (library first).
+    Picking a type calls `setProductType`: an agent-picked choice of that family, so the solver still steps its
+    packages to land on the target; the zone's default type goes back to automatic; a hand-tuned zone goes back to the
+    solver, keeping moved fixtures. Tests: rows.test.ts, cards.test.ts, store.test.ts. e2e v2-flow checks the select
+    is there (not run here).
+- Evidence: typecheck and lint clean; unit tests core 973, scene 123, server 68, web 289, e2e unit 1; check:forbidden
+  ok; vite build ok.

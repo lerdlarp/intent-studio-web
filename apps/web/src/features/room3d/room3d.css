@@ -64,3 +64,19 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.room3d-canvas.is-drawing canvas {
+  cursor: crosshair;
+}
+.room3d-hint {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  translate: -50% 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+  pointer-events: none;
+}

@@ -66,11 +66,16 @@ export interface Session {
   notes: Map<LightingIntent, string[]>;
   taskZones: readonly LightingIntent[];
   wallWashes: readonly LightingIntent[];
+  /** Zones that the light of the zones around them already meets place no fixtures of their own (SolveOptions). */
+  neighbourLight?: boolean;
 }
 let current: Session | null = null;
 export const session = (): Session | null => current;
 /** Run `fn` inside a fresh session, restoring the outer one afterwards. */
-export function withSession<T>(priority: Pick<Session, 'taskZones' | 'wallWashes'>, fn: () => T): T {
+export function withSession<T>(
+  priority: Pick<Session, 'taskZones' | 'wallWashes' | 'neighbourLight'>,
+  fn: () => T,
+): T {
   const outer = current;
   current = { lean: new Map(), notes: new Map(), ...priority };
   try {

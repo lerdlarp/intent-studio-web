@@ -22,8 +22,27 @@ import {
   type StudioRoom,
 } from '@intent-studio/core';
 
+/** A span along one wall and a band up it (feet), drawn across the wall in 3D. */
+export interface WallSpanTarget {
+  wallIndex: number;
+  from: P2;
+  to: P2;
+  bottom: number;
+  top: number;
+}
+
 /** What the designer painted. Exactly one of the shapes. */
-export type PaintTarget = { region: readonly P2[] } | { wallIndex: number } | { objectIndex: number } | { point: P2 };
+export type PaintTarget =
+  | { region: readonly P2[] }
+  | { wallIndex: number }
+  | { objectIndex: number }
+  | { point: P2 }
+  | { wallSpan: WallSpanTarget };
+
+/** Kinds a wall span (3D) can make: a wash, an accent, a vertical task (a whiteboard, a display) or a keep-dim screen. */
+export const WALL_SPAN_KINDS: readonly IntentKind[] = ['WallWash', 'Task', 'Accent', 'KeepDim'];
+/** Depth (ft) of the strip in front of the wall that a task or keep-dim wall span covers on the plan. */
+export const WALL_STRIP_DEPTH_FT = 2;
 
 /** Kinds painted as an area (rect / polygon). The others are clicked: a wall (wash) or an object / point. */
 export const AREA_KINDS: ReadonlySet<IntentKind> = new Set([
@@ -53,7 +72,34 @@ const ambientAverage = (room: StudioRoom, kind: IntentKind): number | null =>
 const made = (room: StudioRoom, kind: IntentKind, region: readonly P2[], wall: number | null, obj: number | null) =>
   makeSuggestion(room, kind, region, wall, obj, ambientAverage(room, kind));
 
+function buildSpan(room: StudioRoom, kind: IntentKind, span: WallSpanTarget): LightingIntent | null {
+  const { wallIndex, from, to } = span;
+  if (!validWall(room, wallIndex) || !finiteP(from) || !finiteP(to) || !WALL_SPAN_KINDS.includes(kind)) return null;
+  if (![span.bottom, span.top].every(Number.isFinite) || span.top - span.bottom < 0.5) return null;
+  const wall = room.walls[wallIndex]!;
+  const n = wall.inward;
+  const d = WALL_STRIP_DEPTH_FT;
+  const region =
+    kind === 'WallWash'
+      ? [from, to]
+      : kind === 'Accent'
+        ? [{ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }]
+        : [from, to, { x: to.x + n.x * d, y: to.y + n.y * d }, { x: from.x + n.x * d, y: from.y + n.y * d }];
+  if (region.length >= 3 && area(region) < MIN_REGION_AREA) return null;
+  const i = made(room, kind, copy(region), wallIndex, null);
+  i.plane = {
+    kind: 'Vertical',
+    height: span.bottom,
+    bottom: span.bottom,
+    top: span.top,
+    inferred: false,
+    reason: 'Drawn on the wall',
+  };
+  return i;
+}
+
 function build(room: StudioRoom, kind: IntentKind, t: PaintTarget): LightingIntent | null {
+  if ('wallSpan' in t) return buildSpan(room, kind, t.wallSpan);
   if ('wallIndex' in t) {
     if (!validWall(room, t.wallIndex)) return null;
     if (kind === 'WallWash') return made(room, kind, washRun(room, t.wallIndex), t.wallIndex, null);

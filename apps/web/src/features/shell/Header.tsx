@@ -1,7 +1,6 @@
 import { studio, useStudio } from '../../state/instance';
 import type { SaveStatus, Units } from '../../state/store';
 import { ExportMenu } from '../export/ExportMenu';
-import { Stepper } from '../steps/Stepper';
 import { Icon } from './Icon';
 
 const SAVE_TEXT: Record<SaveStatus, string> = {
@@ -13,6 +12,7 @@ const SAVE_TEXT: Record<SaveStatus, string> = {
   conflict: 'Reloaded',
 };
 
+/** The app header: breadcrumbs and history on the left; save status, Export and units on the right. No room steps. */
 export function Header() {
   const screen = useStudio((s) => s.screen);
   const project = useStudio((s) => s.project);
@@ -79,7 +79,6 @@ export function Header() {
           </div>
         )}
       </div>
-      {screen === 'room' && <Stepper />}
       <div className="header-tools">
         {busy && (
           <span className="muted" role="status">

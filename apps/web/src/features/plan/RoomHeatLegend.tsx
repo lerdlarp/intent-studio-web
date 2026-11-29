@@ -1,5 +1,5 @@
-// The room heat legend: one colour scale for every zone (0 to the room's 95th percentile), each zone measured at its
-// own height. Always labelled an estimate.
+// The room heat legend, one compact line under the plan tools: a colour strip from the scale's low end to the room's
+// 95th percentile, labelled an estimate. One scale for every zone, each measured at its own height.
 import { heatRamp, type HeatScale } from '@intent-studio/core';
 import { illuminanceUnit, illuminanceValue } from '../../state/display';
 import type { Units } from '../../state/store';
@@ -10,24 +10,19 @@ export function RoomHeatLegend({ scale, full, units }: { scale: HeatScale; full:
     .join(', ');
   return (
     <div
-      className="heat-legend room-heat small"
+      className="heat-legend plan-heat-line small"
       role="note"
-      aria-label="Heat legend"
+      aria-label={`Heat legend: ${illuminanceValue(scale.min, units)} to ${illuminanceValue(scale.max, units)} ${illuminanceUnit(units)} estimate`}
       data-testid="heat-legend"
       data-source={full ? 'calculation' : 'quick'}
-      title="Whole room, one scale. Each zone is measured at its own height."
+      title={`Whole room, one scale; each zone measured at its own height. ${full ? 'Full calculation' : 'Quick estimate'}.`}
     >
-      <span className="tag">estimate</span>
-      <span className="ramp-wrap">
-        <span className="ramp" style={{ background: `linear-gradient(90deg, ${stops})` }} aria-hidden="true" />
-        <span className="ramp-ends">
-          <span>{illuminanceValue(scale.min, units)}</span>
-          <span>
-            {illuminanceValue(scale.max, units)} {illuminanceUnit(units)}
-          </span>
-        </span>
+      <span aria-hidden="true">{illuminanceValue(scale.min, units)}</span>
+      <span className="ramp" style={{ background: `linear-gradient(90deg, ${stops})` }} aria-hidden="true" />
+      <span aria-hidden="true">
+        {illuminanceValue(scale.max, units)} {illuminanceUnit(units)} <span className="muted">estimate</span>
       </span>
-      <span>{full ? 'Full calculation' : 'Quick estimate'}</span>
+      <span className="sr-only">{full ? 'Full calculation' : 'Quick estimate'}</span>
     </div>
   );
 }

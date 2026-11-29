@@ -273,7 +273,7 @@ describe('patches, cameras and heat on the Office demo', () => {
     expect(wallPose(design, 99)).toBeNull();
     expect(intentPose(design, intents[0]!)).not.toBeNull();
   });
-  it('heat: none without fixtures; memoized per design', () => {
+  it('heat: none while nothing in the room is lit; memoized per design', () => {
     expect(designHeat(design).size).toBe(0);
     expect(designHeat(design)).toBe(designHeat(design));
   });
